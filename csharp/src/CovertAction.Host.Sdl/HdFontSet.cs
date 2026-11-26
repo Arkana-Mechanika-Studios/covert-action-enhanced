@@ -12,12 +12,12 @@ namespace CovertAction.Host.Sdl;
 /// </remarks>
 internal sealed class HdFontSet : IDisposable
 {
-    /// <summary>For each game font (1 to 3): the embedded file, the height of its capitals in rows, and the row they stand on.</summary>
-    private static readonly (string Resource, int CapitalRows, int BaselineRow)[] Fonts =
+    /// <summary>For each game font (1 to 3): the embedded file, the height of its capitals in rows, the row they stand on, and whether its letters are placed one by one in their cells.</summary>
+    private static readonly (string Resource, int CapitalRows, int BaselineRow, bool PerCell)[] Fonts =
     [
-        ("CovertAction.Host.Sdl.Inter-Regular.ttf", 7, 7),
-        ("CovertAction.Host.Sdl.Inter-Regular.ttf", 6, 6),
-        ("CovertAction.Host.Sdl.DejaVuSansMono.ttf", 6, 6),
+        ("CovertAction.Host.Sdl.Inter-Regular.ttf", 7, 7, false),
+        ("CovertAction.Host.Sdl.Inter-Regular.ttf", 6, 6, false),
+        ("CovertAction.Host.Sdl.DejaVuSansMono.ttf", 6, 6, true),
     ];
 
     private readonly HdTtf?[] _opened = new HdTtf?[Fonts.Length];
@@ -34,12 +34,12 @@ internal sealed class HdFontSet : IDisposable
         {
             return open;
         }
-        var (resource, capitalRows, baselineRow) = Fonts[number - 1];
+        var (resource, capitalRows, baselineRow, perCell) = Fonts[number - 1];
         using var stream = typeof(HdFontSet).Assembly.GetManifestResourceStream(resource)
             ?? throw new InvalidDataException($"The font {resource} is missing from the program.");
         var file = new byte[stream.Length];
         stream.ReadExactly(file);
-        return _opened[number - 1] = new HdTtf(file, capitalRows, baselineRow);
+        return _opened[number - 1] = new HdTtf(file, capitalRows, baselineRow, perCell);
     }
 
     /// <summary>Frees the fonts that were opened.</summary>

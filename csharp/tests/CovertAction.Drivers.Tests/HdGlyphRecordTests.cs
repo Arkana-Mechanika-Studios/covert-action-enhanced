@@ -237,7 +237,31 @@ public sealed class HdGlyphRecordTests
         driver.DrawString(Port(), 5, 6, "AB");
         // a pixel put by a write the records do not follow: a line across the first letter
         driver.DrawLinePort(Port(), 4, 6, 7, 6, 3);
-        Assert.Equal([('B', 8, 6, 7)], Shown(driver));
+        // 'A' and 'B' are one word, and a word is shown whole or not at all
+        Assert.True(driver.HdGlyphs().IsEmpty);
+    }
+
+    [Fact]
+    public void ALetterNotOnTheScreenTakesItsWholeWordAndOnlyItsWordWithIt()
+    {
+        var driver = Driver();
+        // "AB" and the "A" after it (drawn by another call, the pen where the first left it) are one word; the "B" further on is another
+        driver.DrawString(Port(), 5, 6, "AB");
+        driver.DrawString(Port(), 12, 6, "A");
+        driver.DrawString(Port(), 30, 6, "B");
+        var shown = driver.HdGlyphs().ToArray();
+        Assert.Equal([true, true, true, false], shown.Select(g => g.Word == shown[0].Word));
+        driver.DrawLinePort(Port(), 12, 6, 12, 6, 3);
+        Assert.Equal([('B', 30, 6, 7)], Shown(driver));
+    }
+
+    [Fact]
+    public void LettersOnAnotherLineOrInAnotherColourAreAnotherWord()
+    {
+        var driver = Driver();
+        driver.DrawString(Port(), 5, 6, "A\u0085A");
+        driver.DrawString(Port(), 5, 20, "A");
+        Assert.Equal(3, driver.HdGlyphs().ToArray().Select(g => g.Word).Distinct().Count());
     }
 
     [Fact]

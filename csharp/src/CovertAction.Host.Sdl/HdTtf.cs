@@ -20,13 +20,16 @@ internal sealed unsafe class HdTtf : IDisposable
     private readonly GCHandle _data;
     private readonly int _capUnits;
     private readonly Dictionary<(byte Code, int Columns, double ScaleX, double ScaleY), HdRaster> _rasters = [];
+    private readonly Dictionary<(byte Code, float ScaleX, float ScaleY), HdRaster> _bitmaps = [];
 
     /// <summary>Opens a font file's bytes.</summary>
     /// <param name="file">The TrueType file (kept: the font reads it as it draws).</param>
     /// <param name="capitalRows">The height, in game pixel rows, of the bitmap font's capitals.</param>
     /// <param name="baselineRow">The row of the bitmap font's cell its capitals stand on: the number of rows from the cell's top to their foot.</param>
-    public HdTtf(byte[] file, int capitalRows, int baselineRow)
+    /// <param name="perCell">The letters of the bitmap font all have one width: each is placed in its own cell, not laid out as a word.</param>
+    public HdTtf(byte[] file, int capitalRows, int baselineRow, bool perCell = false)
     {
+        PerCell = perCell;
         CapitalRows = capitalRows;
         BaselineRow = baselineRow;
         _data = GCHandle.Alloc(file, GCHandleType.Pinned);
@@ -40,6 +43,9 @@ internal sealed unsafe class HdTtf : IDisposable
         StbTrueType.stbtt_GetCodepointBox(_info, 'H', &x0, &y0, &x1, &y1);
         _capUnits = Math.Max(1, y1);
     }
+
+    /// <summary>Whether each letter is placed in its own cell (a bitmap font of one width) and not laid out in words with the TrueType font's own advances.</summary>
+    public bool PerCell { get; }
 
     /// <summary>The height in game pixel rows of the bitmap font's capitals.</summary>
     public int CapitalRows { get; }
@@ -83,6 +89,50 @@ internal sealed unsafe class HdTtf : IDisposable
             _rasters.Clear();
         }
         return _rasters[(code, columns, scaleX, scaleY)] = raster;
+    }
+
+    /// <summary>Output pixels per font unit that give the capitals the bitmap capitals' height at <paramref name="scaleY"/> output pixels per game pixel row.</summary>
+    /// <param name="scaleY">Output pixels down per game pixel.</param>
+    public float UnitScale(double scaleY) => (float)(CapitalRows * scaleY / _capUnits);
+
+    /// <summary>How far the letter moves the pen at <paramref name="scale"/> output pixels per font unit, with the kerning of the font's kern table (if it has one) before <paramref name="next"/> (0: none).</summary>
+    /// <param name="code">The character's code.</param>
+    /// <param name="next">The code of the character after it, or 0.</param>
+    /// <param name="scale">Output pixels per font unit.</param>
+    public double Advance(byte code, byte next, float scale)
+    {
+        int advance, bearing;
+        StbTrueType.stbtt_GetCodepointHMetrics(_info, code, &advance, &bearing);
+        var kern = next == 0 ? 0 : StbTrueType.stbtt_GetCodepointKernAdvance(_info, code, next);
+        return (advance + kern) * (double)scale;
+    }
+
+    /// <summary>
+    /// A letter's coverage at <paramref name="scaleX"/> by <paramref name="scaleY"/> output pixels per font unit, with its box as the
+    /// font gives it: <c>Left</c> from the pen, <c>Top</c> from the baseline (negative above it).
+    /// </summary>
+    /// <param name="code">The character's code.</param>
+    /// <param name="scaleX">Output pixels across per font unit.</param>
+    /// <param name="scaleY">Output pixels down per font unit.</param>
+    public HdRaster Bitmap(byte code, float scaleX, float scaleY)
+    {
+        if (_bitmaps.TryGetValue((code, scaleX, scaleY), out var kept))
+        {
+            return kept;
+        }
+        int w, h, xoff, yoff;
+        var bitmap = StbTrueType.stbtt_GetCodepointBitmap(_info, scaleX, scaleY, code, &w, &h, &xoff, &yoff);
+        var coverage = new byte[Math.Max(0, w * h)];
+        if (bitmap != null)
+        {
+            new ReadOnlySpan<byte>(bitmap, coverage.Length).CopyTo(coverage);
+            StbTrueType.stbtt_FreeBitmap(bitmap, null);
+        }
+        if (_bitmaps.Count > 8192)
+        {
+            _bitmaps.Clear();
+        }
+        return _bitmaps[(code, scaleX, scaleY)] = new HdRaster(xoff, yoff, w, h, coverage);
     }
 
     /// <summary>Frees the font's pinned file.</summary>

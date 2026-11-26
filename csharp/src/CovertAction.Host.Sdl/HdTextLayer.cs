@@ -50,12 +50,32 @@ internal sealed class HdTextLayer
         Erasures.Clear();
         Array.Clear(_ink);
         Array.Clear(_paperKnown);
-        var drawn = new List<(HdGlyph Glyph, HdTtf Font)>();
+        // the letters that follow each other on a line (of one word as the driver says, one font) are a word; a font of one width has each letter alone
+        var words = new List<(List<HdGlyph> Letters, HdTtf Font)>();
+        var open = new Dictionary<(int Font, int Word, int Y, int Next), int>();
+        var unusable = new HashSet<int>();
         foreach (var glyph in glyphs)
         {
-            if (_fonts(glyph.Font) is { } font && font.Has(glyph.Character))
+            var font = _fonts(glyph.Font);
+            int index;
+            if (font is null || font.PerCell || !open.Remove((glyph.Font, glyph.Word, glyph.Y, glyph.X), out index))
             {
-                drawn.Add((glyph, font));
+                index = words.Count;
+                words.Add(([], font!));
+            }
+            words[index].Letters.Add(glyph);
+            open[(glyph.Font, glyph.Word, glyph.Y, glyph.X + glyph.Advance)] = index;
+            if (font is null || !font.Has(glyph.Character))
+            {
+                // a letter the TrueType font lacks: its whole word stays as the bitmap font drew it
+                unusable.Add(index);
+            }
+        }
+        var drawn = words.Where((w, i) => !unusable.Contains(i)).ToList();
+        foreach (var (letters, _) in drawn)
+        {
+            foreach (var glyph in letters)
+            {
                 foreach (var at in InkCells(glyph))
                 {
                     _ink[at] = true;
@@ -68,15 +88,59 @@ internal sealed class HdTextLayer
         }
         Array.Clear(layer, 0, width * height);
         double sx = (double)width / Width, sy = (double)height / Height;
-        foreach (var (glyph, font) in drawn)
+        foreach (var (letters, font) in drawn)
         {
-            Draw(pixels, palette, glyph, font, width, height, sx, sy, layer);
-            foreach (var at in InkCells(glyph))
+            foreach (var (glyph, raster) in Place(letters, font, sx, sy))
             {
-                Erasures.Add((at, Paper(pixels, palette, at % Width, at / Width)));
+                Draw(pixels, palette, glyph, raster, width, height, sx, sy, layer);
+                foreach (var at in InkCells(glyph))
+                {
+                    Erasures.Add((at, Paper(pixels, palette, at % Width, at / Width)));
+                }
             }
         }
         return true;
+    }
+
+    /// <summary>
+    /// Each letter of a word with its raster. A font of one width puts each letter in its own cell. Otherwise the word is laid out with
+    /// the TrueType font's own advances (and its kerning), starting where the bitmap word's first letter starts; a word that comes out
+    /// wider than the bitmap word is narrowed, letters and advances alike, to the bitmap word's width; never stretched.
+    /// </summary>
+    private static IEnumerable<(HdGlyph Glyph, HdRaster Raster)> Place(List<HdGlyph> letters, HdTtf font, double sx, double sy)
+    {
+        if (font.PerCell)
+        {
+            foreach (var glyph in letters)
+            {
+                yield return (glyph, font.Raster(glyph.Character, glyph.Width, sx, sy));
+            }
+            yield break;
+        }
+        var scale = font.UnitScale(sy);
+        var span = (letters[^1].X + letters[^1].Width - letters[0].X) * sx;
+        var advances = new double[letters.Count];
+        for (var i = 0; i < letters.Count - 1; i++)
+        {
+            advances[i] = font.Advance(letters[i].Character, letters[i + 1].Character, scale);
+        }
+        var first = font.Bitmap(letters[0].Character, scale, scale);
+        var last = font.Bitmap(letters[^1].Character, scale, scale);
+        var natural = advances.Sum() + last.Left + last.Width - first.Left;
+        // narrowed in steps of a sixtyfourth, so that the rasters are kept from one frame to the next
+        var squeeze = natural > span && natural > 0 ? Math.Floor(span / natural * 64) / 64 : 1;
+        var across = (float)(scale * squeeze);
+        var pen = Math.Floor(letters[0].X * sx) - font.Bitmap(letters[0].Character, across, scale).Left;
+        for (var i = 0; i < letters.Count; i++)
+        {
+            var glyph = letters[i];
+            var bitmap = font.Bitmap(glyph.Character, across, scale);
+            double ox = Math.Floor(glyph.X * sx), oy = Math.Floor(glyph.Y * sy);
+            var left = (int)Math.Round(pen + bitmap.Left - ox);
+            var top = (int)Math.Round(font.BaselineRow * sy) + bitmap.Top;
+            yield return (glyph, new HdRaster(left, top, bitmap.Width, bitmap.Height, bitmap.Coverage));
+            pen += advances[i] * squeeze;
+        }
     }
 
     /// <summary>The numbers of the picture's pixels a letter's ink is on.</summary>
@@ -103,9 +167,8 @@ internal sealed class HdTextLayer
 
     private static uint Colour(ReadOnlySpan<byte> pixels, ReadOnlySpan<uint> palette, int at) => 0xFF000000u | palette[pixels[at]];
 
-    private void Draw(ReadOnlySpan<byte> pixels, ReadOnlySpan<uint> palette, HdGlyph glyph, HdTtf font, int width, int height, double sx, double sy, uint[] layer)
+    private void Draw(ReadOnlySpan<byte> pixels, ReadOnlySpan<uint> palette, HdGlyph glyph, HdRaster raster, int width, int height, double sx, double sy, uint[] layer)
     {
-        var raster = font.Raster(glyph.Character, glyph.Width, sx, sy);
         var ink = 0xFF000000u | palette[glyph.Foreground];
         int ox = (int)Math.Floor(glyph.X * sx), oy = (int)Math.Floor(glyph.Y * sy);
         // the output pixels of the letter's own cells and of its raster's box
@@ -163,29 +226,34 @@ internal sealed class HdTextLayer
         }
         else
         {
-            bool Free(int x, int y) => (uint)x < Width && (uint)y < Height && !_ink[y * Width + x];
-            (int Dx, int Dy)[] directions = [(-1, 0), (1, 0), (0, -1), (0, 1)];
-            var done = false;
-            for (var reach = 1; reach < 16 && !done; reach++)
-            {
-                foreach (var (dx, dy) in directions)
-                {
-                    int x = cx + dx * reach, y = cy + dy * reach;
-                    if (Free(x, y))
-                    {
-                        var nearest = Colour(pixels, palette, y * Width + x);
-                        found = reach % 2 == 1 && Free(x + dx, y + dy) && Colour(pixels, palette, (y + dy) * Width + x + dx) is var phase && Near(phase, nearest)
-                            ? phase
-                            : nearest;
-                        done = true;
-                        break;
-                    }
-                }
-            }
+            // along the row first, as far as 15 pixels each way, and only then up and down: a stroke of a letter at the edge of a
+            // highlighted line has the line's own background to its sides, not the colour of the row above or below
+            found = Look(pixels, palette, cx, cy, [(-1, 0), (1, 0)]) ?? Look(pixels, palette, cx, cy, [(0, -1), (0, 1)]) ?? found;
         }
         _paperKnown[at] = true;
         return _paper[at] = found;
     }
+
+    private uint? Look(ReadOnlySpan<byte> pixels, ReadOnlySpan<uint> palette, int cx, int cy, (int Dx, int Dy)[] directions)
+    {
+        for (var reach = 1; reach < 16; reach++)
+        {
+            foreach (var (dx, dy) in directions)
+            {
+                int x = cx + dx * reach, y = cy + dy * reach;
+                if (IsFree(x, y))
+                {
+                    var nearest = Colour(pixels, palette, y * Width + x);
+                    return reach % 2 == 1 && IsFree(x + dx, y + dy) && Colour(pixels, palette, (y + dy) * Width + x + dx) is var phase && Near(phase, nearest)
+                        ? phase
+                        : nearest;
+                }
+            }
+        }
+        return null;
+    }
+
+    private bool IsFree(int x, int y) => (uint)x < Width && (uint)y < Height && !_ink[y * Width + x];
 
     /// <summary>Two colours of one dither: no channel more than 0x30 apart.</summary>
     private static bool Near(uint a, uint b) =>

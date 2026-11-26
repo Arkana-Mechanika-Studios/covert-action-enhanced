@@ -156,7 +156,7 @@ public sealed class HdFontsTests
     /// <summary>The ink of a capital H in a box of 5 columns and 6 rows.</summary>
     private static readonly ushort[] CapitalH = [0x8800, 0x8800, 0x8800, 0xF800, 0x8800, 0x8800];
 
-    private static (byte[] Pixels, uint[] Palette, HdGlyph[] Glyphs) Frame(int font = 3, int step = 1)
+    private static (byte[] Pixels, uint[] Palette, HdGlyph[] Glyphs) Frame(int font = 3, bool words = false)
     {
         var pixels = new byte[320 * 200];
         Array.Fill(pixels, (byte)Paper);
@@ -169,8 +169,8 @@ public sealed class HdFontsTests
         {
             for (var i = 0; i < 6; i++)
             {
-                int x = 3 + line % 7 + i * 6 * step, y = 4 + line * 15;
-                glyphs.Add(new HdGlyph(font, (byte)'H', x, y, InkColour, false, 0, 6, 5, CapitalH));
+                int x = 3 + line % 7 + i * 6, y = 4 + line * 15;
+                glyphs.Add(new HdGlyph(font, (byte)'H', x, y, InkColour, false, 0, 6, 5, CapitalH, words ? line + 1 : 0));
                 for (var row = 0; row < CapitalH.Length; row++)
                 {
                     for (var column = 0; column < 5; column++)
@@ -189,16 +189,22 @@ public sealed class HdFontsTests
     private static HdTextLayer Layer(HdFontSet fonts) => new(fonts.Font);
 
     [Theory]
-    [InlineData(1280, 960)]
-    [InlineData(1013, 760)]
-    [InlineData(1366, 1024)]
-    [InlineData(1021, 766)]
-    [InlineData(1920, 1440)]
-    [InlineData(800, 600)]
-    public void NoPixelOfTheLowResolutionLettersIsLeftUnderTheHdLettersAtAnySize(int width, int height)
+    [InlineData(1280, 960, 3)]
+    [InlineData(1013, 760, 3)]
+    [InlineData(1366, 1024, 3)]
+    [InlineData(1021, 766, 3)]
+    [InlineData(1920, 1440, 3)]
+    [InlineData(800, 600, 3)]
+    [InlineData(1280, 960, 1)]
+    [InlineData(1013, 760, 1)]
+    [InlineData(1366, 1024, 2)]
+    [InlineData(1021, 766, 1)]
+    [InlineData(1920, 1440, 1)]
+    [InlineData(800, 600, 2)]
+    public void NoPixelOfTheLowResolutionLettersIsLeftUnderTheHdLettersAtAnySize(int width, int height, int font)
     {
         using var fonts = new HdFontSet();
-        var (pixels, palette, glyphs) = Frame();
+        var (pixels, palette, glyphs) = Frame(font, words: font != 3);
         var layer = new uint[width * height];
         var text = Layer(fonts);
         Assert.True(text.Compose(pixels, palette, glyphs, width, height, layer));
@@ -322,6 +328,69 @@ public sealed class HdFontsTests
         var (first, last) = (Array.FindIndex(layer, c => c != 0), Array.FindLastIndex(layer, c => c != 0));
         Assert.InRange(first % 960, (int)(one[0].X * sx) - 3, (int)((one[0].X + one[0].Advance) * sx) + 3);
         Assert.InRange(last / 960, (int)(one[0].Y * sy) - 3, (int)((one[0].Y + 8) * sy) + 3);
+    }
+
+    [Fact]
+    public void ABackgroundIsTakenAlongTheLettersRowBeforeTheRowsAboveAndBelow()
+    {
+        // a highlighted line (yellow) ends just above a letter's top stroke, which has black to its sides: the cells of the stroke take
+        // the black of their row, not the yellow of the row above (small yellow marks showed under the highlighted line's letters)
+        using var fonts = new HdFontSet();
+        var (pixels, palette, _) = Frame(font: 1, words: true);
+        palette[3] = 0xFFFF55;
+        // a T: a bar of five pixels and a stem
+        ushort[] ink = [0xF800, 0x2000, 0x2000];
+        var glyph = new HdGlyph(1, (byte)'T', 50, 50, InkColour, false, 0, 6, 5, ink, 1);
+        Array.Fill(pixels, (byte)Paper);
+        Array.Fill(pixels, (byte)3, 0, 50 * 320);
+        for (var row = 0; row < ink.Length; row++)
+        {
+            for (var column = 0; column < 5; column++)
+            {
+                if ((ink[row] << column & 0x8000) != 0)
+                {
+                    pixels[(50 + row) * 320 + 50 + column] = InkColour;
+                }
+            }
+        }
+        var text = Layer(fonts);
+        Assert.True(text.Compose(pixels, palette, [glyph], 960, 720, new uint[960 * 720]));
+        var top = Enumerable.Range(0, 5).Select(column => glyph.Y * 320 + glyph.X + column).ToArray();
+        Assert.All(text.Erasures.Where(e => top.Contains(e.At)), e => Assert.Equal(0xFF000000u | palette[Paper], e.Colour));
+        Assert.Equal(top.Length, text.Erasures.Count(e => top.Contains(e.At)));
+    }
+
+    [Fact]
+    public void AWordIsLaidOutWithTheFontsOwnAdvancesFromWhereTheBitmapWordStartsAndNotWiderThanIt()
+    {
+        using var fonts = new HdFontSet();
+        var (pixels, palette, glyphs) = Frame(font: 1, words: true);
+        var word = glyphs.Where(g => g.Word == 1).ToArray();
+        Assert.Equal(6, word.Length);
+        var (width, height) = (1280, 960);
+        var layer = new uint[width * height];
+        Assert.True(Layer(fonts).Compose(pixels, palette, word, width, height, layer));
+        // the letters' ink in the layer (the colour of the text) spans no more than the bitmap word's columns, and begins where it begins
+        var inked = Enumerable.Range(0, layer.Length).Where(i => layer[i] == (0xFF000000u | palette[InkColour])).ToArray();
+        var (left, right) = (inked.Min(i => i % width), inked.Max(i => i % width));
+        double sx = width / 320.0;
+        Assert.InRange(left, word[0].X * sx - 1, word[0].X * sx + 2);
+        Assert.True(right <= (word[^1].X + word[^1].Width) * sx + 1, $"the word ends at {right}");
+        // a letter's cells are not its own box: the second letter of the word starts beyond the first letter's cell box when the
+        // font's advance is wider than the bitmap's, which it is not here after the narrowing; the whole word is one run of letters
+        Assert.True(right - left > 4 * 6 * sx);
+    }
+
+    [Fact]
+    public void AWordWithALetterTheFontLacksStaysBitmapWhole()
+    {
+        using var fonts = new HdFontSet();
+        var (pixels, palette, glyphs) = Frame(font: 1, words: true);
+        var word = glyphs.Where(g => g.Word == 2).ToArray();
+        word[3] = word[3] with { Character = 1 };
+        var text = Layer(fonts);
+        Assert.False(text.Compose(pixels, palette, word, 960, 720, new uint[960 * 720]));
+        Assert.Empty(text.Erasures);
     }
 
     [Fact]

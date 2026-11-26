@@ -17,4 +17,5 @@ namespace CovertAction.Platform;
 /// <param name="Advance">How far the letter moves the pen: its width and the font's padding column.</param>
 /// <param name="Width">The width of the letter's own pixels (the advance less the padding column).</param>
 /// <param name="Ink">The letter's pixel rows from the top, the left-most pixel in the highest bit of each word.</param>
-public readonly record struct HdGlyph(int Font, byte Character, int X, int Y, byte Foreground, bool Opaque, byte Background, int Advance, int Width, ushort[] Ink);
+/// <param name="Word">The number of the word the letter is in: the letters of one line, one font and one colour that follow each other without a space. The driver hands over a word whole or not at all, so a host may lay it out as one.</param>
+public readonly record struct HdGlyph(int Font, byte Character, int X, int Y, byte Foreground, bool Opaque, byte Background, int Advance, int Width, ushort[] Ink, int Word = 0);

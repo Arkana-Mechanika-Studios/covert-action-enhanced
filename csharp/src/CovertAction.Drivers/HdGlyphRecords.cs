@@ -182,11 +182,30 @@ internal sealed class HdGlyphRecords
         {
             return;
         }
-        foreach (var glyph in list)
+        // the letters that follow each other on one line in one font and colour are a word; a word with a letter that is not on the screen is not shown at all
+        var open = new Dictionary<(int Font, int Y, byte Colour, int Next), int>();
+        var word = new int[list.Count];
+        var intact = new List<bool>();
+        for (var i = 0; i < list.Count; i++)
         {
-            if (IsOn(page, glyph))
+            var g = list[i];
+            if (open.Remove((g.Font, g.Y, g.Foreground, g.X), out var found))
             {
-                into.Add(glyph);
+                word[i] = found;
+            }
+            else
+            {
+                word[i] = intact.Count;
+                intact.Add(true);
+            }
+            open[(g.Font, g.Y, g.Foreground, g.X + g.Advance)] = word[i];
+            intact[word[i]] &= IsOn(page, g);
+        }
+        for (var i = 0; i < list.Count; i++)
+        {
+            if (intact[word[i]])
+            {
+                into.Add(list[i] with { Word = word[i] });
             }
         }
     }
