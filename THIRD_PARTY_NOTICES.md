@@ -17,7 +17,7 @@ folder (`licences/README.txt` lists them):
 | `libmt32emu.dll` (Windows), `libmt32emu.so` (Linux) | Munt's mt32emu, as the `Mt32emu.net` package builds it (below) | LGPL 2.1 or later | `mt32emu-LGPL-2.1.txt`, `mt32emu-SOURCE.txt` |
 | `Mt32emu.dll` | the `Mt32emu.net` package's .NET binding of mt32emu, by Greg Divis (below) | LGPL 2.1 or later | the same |
 | the launcher's and the set-up screen's text font (inside the program) | the VGA 8x16 text font as DOSBox-X supplies it (below) | GPL 2 or later | (this project's `LICENSE`, GPL 3) |
-| the HD fonts option's TrueType fonts (inside the program) | Inter 4.1 (Regular) by Rasmus Andersson and DejaVu Sans Mono 2.37, both unmodified (below) | SIL Open Font License 1.1; Bitstream Vera / DejaVu licence | `Inter-OFL.txt`, `DejaVuSansMono-LICENSE.txt` |
+| the HD fonts option's TrueType fonts (inside the program) | Share Tech (Regular) by Carrois Apostrophe and DejaVu Sans Mono 2.37, both unmodified (below) | SIL Open Font License 1.1; Bitstream Vera / DejaVu licence | `ShareTech-OFL.txt`, `DejaVuSansMono-LICENSE.txt` |
 | the TrueType rasteriser of that option (inside the program) | StbTrueTypeSharp 1.26.12, a C# port of Sean Barrett's stb_truetype (below) | public domain or MIT | (none needed) |
 | the readers of the game's packed programs and animations (inside the program) | written after CovertActionTools' code (below) | MIT | `CovertActionTools-MIT.txt` |
 
@@ -111,16 +111,17 @@ freely, subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-## Inter and DejaVu Sans Mono (HD fonts, C# rewrite, `csharp/`)
+## Share Tech and DejaVu Sans Mono (HD fonts, C# rewrite, `csharp/`)
 
 The player's option "HD fonts" (`display.hdFonts`, D-690) draws the game's text again at the window's resolution with two TrueType
-fonts embedded in the program, both unmodified, taken from the Darklands Restoration Project (which uses them the same way):
+fonts embedded in the program, both unmodified:
 
-- `csharp/src/CovertAction.Host.Sdl/Resources/Inter-Regular.ttf` is Inter 4.1 (Regular) by Rasmus Andersson
-  (https://rsms.me/inter, https://github.com/rsms/inter), Copyright (c) 2016 The Inter Project Authors. Licensed under the SIL
-  Open Font License, Version 1.1 (https://openfontlicense.org): it may be used, embedded and redistributed with any software, and
-  may not be sold by itself. The full licence text is [docs/licenses/Inter-OFL.txt](docs/licenses/Inter-OFL.txt), and the release
-  carries it as `licences/Inter-OFL.txt`. It draws the game's proportional fonts 1 and 2.
+- `csharp/src/CovertAction.Host.Sdl/Resources/ShareTech-Regular.ttf` is Share Tech (Regular) by Carrois Apostrophe, from the
+  Google Fonts repository (https://github.com/google/fonts/tree/main/ofl/sharetech), Copyright 2012 The Share Tech Project Authors
+  (post@carrois.com), with Reserved Font Name 'Share'. Licensed under the SIL Open Font License, Version 1.1
+  (https://openfontlicense.org): it may be used, embedded and redistributed with any software, and may not be sold by itself. The
+  full licence text is [docs/licenses/ShareTech-OFL.txt](docs/licenses/ShareTech-OFL.txt), and the release carries it as
+  `licences/ShareTech-OFL.txt`. It draws the game's proportional fonts 1 and 2.
 - `csharp/src/CovertAction.Host.Sdl/Resources/DejaVuSansMono.ttf` is DejaVu Sans Mono 2.37 (https://dejavu-fonts.github.io). It
   draws the game's font 3, whose letters all have one width. Its licence, as embedded in the font file (the release carries it as
   `licences/DejaVuSansMono-LICENSE.txt`):

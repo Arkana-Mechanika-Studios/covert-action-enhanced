@@ -27,8 +27,8 @@
   <ItemGroup>
     <!-- the VGA's 8x16 text font (provenance: THIRD_PARTY_NOTICES.md) -->
     <EmbeddedResource Include="Resources/vga-8x16.b64" LogicalName="CovertAction.Host.Sdl.vga-8x16.b64" />
-    <!-- the HD fonts option's TrueType fonts: Inter (SIL OFL) and DejaVu Sans Mono (Bitstream Vera / DejaVu licence); THIRD_PARTY_NOTICES.md -->
-    <EmbeddedResource Include="Resources/Inter-Regular.ttf" LogicalName="CovertAction.Host.Sdl.Inter-Regular.ttf" />
+    <!-- the HD fonts option's TrueType fonts: Share Tech (SIL OFL) and DejaVu Sans Mono (Bitstream Vera / DejaVu licence); THIRD_PARTY_NOTICES.md -->
+    <EmbeddedResource Include="Resources/ShareTech-Regular.ttf" LogicalName="CovertAction.Host.Sdl.ShareTech-Regular.ttf" />
     <EmbeddedResource Include="Resources/DejaVuSansMono.ttf" LogicalName="CovertAction.Host.Sdl.DejaVuSansMono.ttf" />
   </ItemGroup>
   <ItemGroup Condition="'$(RuntimeIdentifier)' == '' or $(RuntimeIdentifier.StartsWith('win'))">

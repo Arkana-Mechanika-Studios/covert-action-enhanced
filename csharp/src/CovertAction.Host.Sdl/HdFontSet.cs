@@ -2,7 +2,7 @@ namespace CovertAction.Host.Sdl;
 
 /// <summary>
 /// The TrueType fonts that draw the game's three bitmap fonts of FONTS.CV when the player has HD fonts on (display.hdFonts, D-690),
-/// opened when first wanted from the fonts embedded in the program: Inter (Regular; SIL Open Font Licence) for the proportional
+/// opened when first wanted from the fonts embedded in the program: Share Tech (Regular; SIL Open Font Licence) for the proportional
 /// fonts 1 and 2 and DejaVu Sans Mono (Bitstream Vera / DejaVu licence) for font 3, whose letters all have one width.
 /// </summary>
 /// <remarks>
@@ -15,8 +15,8 @@ internal sealed class HdFontSet : IDisposable
     /// <summary>For each game font (1 to 3): the embedded file, the height of its capitals in rows, the row they stand on, and whether its letters are placed one by one in their cells.</summary>
     private static readonly (string Resource, int CapitalRows, int BaselineRow, bool PerCell)[] Fonts =
     [
-        ("CovertAction.Host.Sdl.Inter-Regular.ttf", 7, 7, false),
-        ("CovertAction.Host.Sdl.Inter-Regular.ttf", 6, 6, false),
+        ("CovertAction.Host.Sdl.ShareTech-Regular.ttf", 7, 7, false),
+        ("CovertAction.Host.Sdl.ShareTech-Regular.ttf", 6, 6, false),
         ("CovertAction.Host.Sdl.DejaVuSansMono.ttf", 6, 6, true),
     ];
 
