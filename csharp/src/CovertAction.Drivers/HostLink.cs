@@ -45,7 +45,7 @@ public sealed class HostLink(McgaGraphicsDriver graphics, IHost host)
             return;
         }
         graphics.CopyColours(_colours);
-        Host.Video.Present(graphics.Screen, _colours);
+        Host.Video.Present(graphics.Screen, _colours, graphics.HdGlyphs());
         graphics.Screen.CopyTo(_shownPixels);
         _colours.CopyTo(_shownColours, 0);
         (_shownTextPage, _shownPicture) = (false, true);

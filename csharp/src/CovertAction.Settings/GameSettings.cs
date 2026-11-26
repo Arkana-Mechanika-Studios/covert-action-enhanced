@@ -49,6 +49,9 @@ internal sealed class GameSettings
     /// <summary>One of <see cref="Scalings"/>.</summary>
     public string? Scaling { get; set; }
 
+    /// <summary>The game's text drawn again at the window's resolution with TrueType fonts (display.hdFonts, D-690; not in the original, off by default).</summary>
+    public bool? HdFonts { get; set; }
+
     /// <summary>One of <see cref="SoundCards"/>.</summary>
     public string? SoundCard { get; set; }
 

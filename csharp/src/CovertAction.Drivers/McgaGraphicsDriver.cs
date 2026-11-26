@@ -59,6 +59,38 @@ public sealed class McgaGraphicsDriver : IGraphicsDriver
 
     private const int ScreenBuffer = 1;
 
+    /// <summary>The letters drawn into each page, for the player's option of HD fonts; null while it is off, and nothing is recorded then.</summary>
+    private HdGlyphRecords? _glyphs;
+    private readonly List<HdGlyph> _shown = [];
+
+    /// <summary>
+    /// The player's option display.hdFonts (D-690): the driver notes the letters it draws (<see cref="DrawString"/>) and follows them
+    /// through the operations that move pixels between pages, so that <see cref="HdGlyphs"/> can hand a host the letters the screen
+    /// shows. The pictures it draws are the same either way. Off by default; nothing is recorded while it is off.
+    /// </summary>
+    // DIVERGENCE: D-690 not in the original: display only, the game plays the same (the host draws the text again at the window's resolution)
+    public bool HdFonts
+    {
+        get => _glyphs is not null;
+        set => _glyphs = value ? _glyphs ?? new HdGlyphRecords() : null;
+    }
+
+    /// <summary>
+    /// The letters of the screen's text that its pixels still show, in the order they were drawn (empty with the option off). Each is
+    /// checked against the screen: a letter drawn over, wiped or moved by anything the records do not follow is not among them.
+    /// </summary>
+    /// <remarks>Not in the original: display only (D-690).</remarks>
+    public ReadOnlySpan<HdGlyph> HdGlyphs()
+    {
+        if (_glyphs is null)
+        {
+            return default;
+        }
+        _shown.Clear();
+        _glyphs.Shown(Pages[0], _shown);
+        return System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_shown);
+    }
+
     /// <summary>Creates the driver in the state the launcher leaves it in: the screen and two off-screen pages.</summary>
     /// <param name="fonts">The game's fonts (the player's FONTS.CV).</param>
     /// <param name="defaultColours">The driver's colour table: 128 colours of three bytes, 0..63 each (from the player's MGRAPHIC.EXE).</param>
@@ -173,6 +205,7 @@ public sealed class McgaGraphicsDriver : IGraphicsDriver
         if ((argument & keepScreen) == 0)
         {
             Array.Clear(Pages[0]);
+            _glyphs?.Clear(Pages[0]);
             // DIVERGENCE: D-642 the colours the pictures of the Amiga version were given (from 128 up) begin anew with a cleared screen
             PictureColours.Reset();
         }
@@ -226,6 +259,7 @@ public sealed class McgaGraphicsDriver : IGraphicsDriver
         if ((ushort)page != 0)
         {
             Page(page).CopyTo(Pages[0], 0);
+            _glyphs?.Replace(Pages[0], Page(page));
         }
     }
 
@@ -243,6 +277,8 @@ public sealed class McgaGraphicsDriver : IGraphicsDriver
         {
             return;
         }
+        var glyphs = _glyphs;
+        glyphs?.CopyRect(from, (short)(source.XBgn + x), (short)(source.YBgn + y), columns, rows, to, (short)(target.XBgn + targetX), (short)(target.YBgn + targetY));
         do
         {
             for (var column = 0; column < columns; column++)
@@ -269,6 +305,7 @@ public sealed class McgaGraphicsDriver : IGraphicsDriver
         var page = Page(port.PageNr);
         var at = RowStart((short)(y + port.YBgn)) + (short)(x + port.XBgn);
         ushort columns = (ushort)width, rows = (ushort)height;
+        _glyphs?.Recolor(page, (short)(x + port.XBgn), (short)(y + port.YBgn), columns, rows, (byte)from, (byte)to);
         // C: both loops count down to 0 after their first pass, so a width or height of 0 means 65536 (which leaves the page)
         do
         {
@@ -308,7 +345,11 @@ public sealed class McgaGraphicsDriver : IGraphicsDriver
 
     /// <inheritdoc/>
     // orig: MGRAPHIC 0000:06a2 fill_page driver; tests: McgaOracleTests, McgaGraphicsDriverTests
-    public void FillPage(int page, int color) => Array.Fill(Page(page), (byte)color);
+    public void FillPage(int page, int color)
+    {
+        Array.Fill(Page(page), (byte)color);
+        _glyphs?.Clear(Page(page));
+    }
 
     /// <inheritdoc/>
     // orig: MGRAPHIC 0000:03da page_flip_active driver; tests: McgaOracleTests
@@ -367,6 +408,7 @@ public sealed class McgaGraphicsDriver : IGraphicsDriver
             return;
         }
         byte[] source = Page(sourcePage), target = Page(targetPage);
+        _glyphs?.CopySpans(source, target, firstRow, lastRow, leftEdges, rightEdges);
         var row = (ushort)firstRow;
         do
         {
@@ -422,6 +464,7 @@ public sealed class McgaGraphicsDriver : IGraphicsDriver
                 FrameShown?.Invoke();
             }
         }
+        _glyphs?.Replace(screen, source);
     }
 
     /// <summary>Called when a routine that takes its time has changed the screen enough for one frame of the display (the host link shows the screen and waits a frame).</summary>
@@ -518,7 +561,13 @@ public sealed class McgaGraphicsDriver : IGraphicsDriver
                 AddImageRow(source.AsSpan(at, image.Width));
             }
         }
-        return FinishImageBuild();
+        var cut = FinishImageBuild();
+        if (_glyphs is not null && cut is not null)
+        {
+            // the letters of the cut-out part come along with the image (D-690)
+            _glyphs.Cut(cut, Page(Math.Abs((short)page)), (short)x, (short)y, cut.Width, cut.Height);
+        }
+        return cut;
     }
 
     /// <inheritdoc/>
@@ -629,6 +678,7 @@ public sealed class McgaGraphicsDriver : IGraphicsDriver
                 }
             }
         }
+        _glyphs?.Place(page, image, (short)(x + port.XBgn), (short)(y + port.YBgn), top, left, bottom, right);
     }
 
     // ---- fills ----
@@ -716,6 +766,7 @@ public sealed class McgaGraphicsDriver : IGraphicsDriver
         {
             return;
         }
+        _glyphs?.FillSpans(DrawPage, firstRow, lastRow, leftEdges, rightEdges);
         var row = (ushort)firstRow;
         do
         {
@@ -883,6 +934,10 @@ public sealed class McgaGraphicsDriver : IGraphicsDriver
         var background = (byte)port.BPen;
         var at = RowStart((short)(rows.Top + port.YBgn)) + (short)(x + port.XBgn);
         var column = x;
+        // D-690: the letters are noted only whole (a text clipped at the window's top or bottom keeps its 1x letters)
+        var noting = _glyphs is not null && rows.First == 0 && rows.Count == cellRows;
+        var penX = (short)(x + port.XBgn);
+        var penY = (short)(rows.Top + port.YBgn);
         for (var i = 0; i < text.Length; i++)
         {
             var code = (byte)text[i];
@@ -897,8 +952,14 @@ public sealed class McgaGraphicsDriver : IGraphicsDriver
             var isLast = i == text.Length - 1;
             var columns = opaque || isLast ? advance : (byte)(advance - face.PaddingColumns);
             DrawGlyph(page, at, face, code, rows.First, rows.Count, columns, foreground, opaque ? background : null);
+            if (noting)
+            {
+                var (ink, width) = _glyphs!.InkOf(port.FontNr, code, face, advance);
+                _glyphs.Add(page, new HdGlyph(port.FontNr, code, penX, penY, foreground, opaque, background, advance, width, ink));
+            }
             at += advance;
             column += advance;
+            penX += advance;
         }
         // the pen keeps the last colour a colour code chose (its low byte; the high byte of the pen stays)
         port.APen = (short)(port.APen & 0xff00 | foreground);

@@ -17,6 +17,8 @@ folder (`licences/README.txt` lists them):
 | `libmt32emu.dll` (Windows), `libmt32emu.so` (Linux) | Munt's mt32emu, as the `Mt32emu.net` package builds it (below) | LGPL 2.1 or later | `mt32emu-LGPL-2.1.txt`, `mt32emu-SOURCE.txt` |
 | `Mt32emu.dll` | the `Mt32emu.net` package's .NET binding of mt32emu, by Greg Divis (below) | LGPL 2.1 or later | the same |
 | the launcher's and the set-up screen's text font (inside the program) | the VGA 8x16 text font as DOSBox-X supplies it (below) | GPL 2 or later | (this project's `LICENSE`, GPL 3) |
+| the HD fonts option's TrueType fonts (inside the program) | Inter 4.1 (Regular) by Rasmus Andersson and DejaVu Sans Mono 2.37, both unmodified (below) | SIL Open Font License 1.1; Bitstream Vera / DejaVu licence | `Inter-OFL.txt`, `DejaVuSansMono-LICENSE.txt` |
+| the TrueType rasteriser of that option (inside the program) | StbTrueTypeSharp 1.26.12, a C# port of Sean Barrett's stb_truetype (below) | public domain or MIT | (none needed) |
 | the readers of the game's packed programs and animations (inside the program) | written after CovertActionTools' code (below) | MIT | `CovertActionTools-MIT.txt` |
 
 The program loads `libmt32emu.dll` and `Mt32emu.dll` at run time, so libraries rebuilt from their source
@@ -108,3 +110,46 @@ freely, subject to the following restrictions:
    misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 ```
+
+## Inter and DejaVu Sans Mono (HD fonts, C# rewrite, `csharp/`)
+
+The player's option "HD fonts" (`display.hdFonts`, D-690) draws the game's text again at the window's resolution with two TrueType
+fonts embedded in the program, both unmodified, taken from the Darklands Restoration Project (which uses them the same way):
+
+- `csharp/src/CovertAction.Host.Sdl/Resources/Inter-Regular.ttf` is Inter 4.1 (Regular) by Rasmus Andersson
+  (https://rsms.me/inter, https://github.com/rsms/inter), Copyright (c) 2016 The Inter Project Authors. Licensed under the SIL
+  Open Font License, Version 1.1 (https://openfontlicense.org): it may be used, embedded and redistributed with any software, and
+  may not be sold by itself. The full licence text is [docs/licenses/Inter-OFL.txt](docs/licenses/Inter-OFL.txt), and the release
+  carries it as `licences/Inter-OFL.txt`. It draws the game's proportional fonts 1 and 2.
+- `csharp/src/CovertAction.Host.Sdl/Resources/DejaVuSansMono.ttf` is DejaVu Sans Mono 2.37 (https://dejavu-fonts.github.io). It
+  draws the game's font 3, whose letters all have one width. Its licence, as embedded in the font file (the release carries it as
+  `licences/DejaVuSansMono-LICENSE.txt`):
+
+```text
+Fonts are (c) Bitstream (see below). DejaVu changes are in public domain.
+
+Bitstream Vera Fonts Copyright
+------------------------------
+
+Copyright (c) 2003 by Bitstream, Inc. All Rights Reserved. Bitstream Vera is a trademark of Bitstream, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of the fonts accompanying this license ("Fonts") and associated documentation files (the "Font Software"), to reproduce and distribute the Font Software, including without limitation the rights to use, copy, merge, publish, distribute, and/or sell copies of the Font Software, and to permit persons to whom the Font Software is furnished to do so, subject to the following conditions:
+
+The above copyright and trademark notices and this permission notice shall be included in all copies of one or more of the Font Software typefaces.
+
+The Font Software may be modified, altered, or added to, and in particular the designs of glyphs or characters in the Fonts may be modified and additional glyphs or  or characters may be added to the Fonts, only if the fonts are renamed to names not containing either the words "Bitstream" or the word "Vera".
+
+This License becomes null and void to the extent applicable to Fonts or Font Software that has been modified and is distributed under the "Bitstream Vera" names.
+
+The Font Software may be sold as part of a larger software package but no copy of one or more of the Font Software typefaces may be sold by itself.
+
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL BITSTREAM OR THE GNOME FOUNDATION BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER DEALINGS IN THE FONT SOFTWARE.
+
+Except as contained in this notice, the names of Gnome, the Gnome Foundation, and Bitstream Inc., shall not be used in advertising or otherwise to promote the sale, use or other dealings in this Font Software without prior written authorization from the Gnome Foundation or Bitstream Inc., respectively. For further information, contact: fonts at gnome dot org.
+```
+
+## StbTrueTypeSharp (HD fonts, C# rewrite, `csharp/`)
+
+The HD fonts option rasterises those fonts with StbTrueTypeSharp 1.26.12 (https://github.com/rds1983/StbSharp, NuGet package), a C#
+port of Sean Barrett's stb_truetype, which is in the public domain (or under the MIT licence, at the user's choice), as the
+Darklands Restoration Project does. No source of it is included in this repository; `csharp/src/CovertAction.Host.Sdl` links the package.

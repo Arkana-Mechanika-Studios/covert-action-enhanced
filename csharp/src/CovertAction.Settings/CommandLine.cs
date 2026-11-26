@@ -27,6 +27,7 @@ internal sealed class CommandLine
         --window <WxH>     any window size, e.g. 1280x960
         --fullscreen       fill the screen
         --scaling <name>   pixelart (default), nearest or smooth
+        --hd-fonts, --no-hd-fonts  the game's text drawn at the window's resolution with TrueType fonts (not in the original; default: off)
         --sound <card>     none, speaker, tandy, adlib (default) or mt32
         --controls <how>   joystick (keyboard and joystick; default) or keyboard (keyboard only)
         --mt32-roms <dir>  the MT-32 ROM files' folder (default MT32_ROMS next to the program; COVERT_MT32_ROMS)
@@ -41,6 +42,9 @@ internal sealed class CommandLine
                            draw the launcher as it would open into a PNG file, without a window, and end
         --launcher-screenshot-tab <tab>
                            with --launcher-screenshot: the tab to draw, general (default), advanced, cut or controls
+        --screenshot <file.png>
+                           a developer's picture: the game's window at its size (--window, --scale) written to a PNG file at
+                           the frame --screenshot-frame (default 240), and the game ends
         --practice <part>  a developer's shortcut past the set-up and the menus: crypto (decode a message) or chase
         --level <n>        the practice's difficulty, 0 (Local Disturbance, the default) to 3 (Global Crisis)
         --help             this text
@@ -57,6 +61,9 @@ internal sealed class CommandLine
     public bool? Fullscreen { get; private set; }
 
     public string? Scaling { get; private set; }
+
+    /// <summary>--hd-fonts (true) or --no-hd-fonts (false): the text drawn at the window's resolution (display.hdFonts, D-690); null: not given.</summary>
+    public bool? HdFonts { get; private set; }
 
     public string? SoundCard { get; private set; }
 
@@ -90,6 +97,12 @@ internal sealed class CommandLine
     /// <summary>"crypto", "chase", or "" (the whole game).</summary>
     public string Practice { get; private set; } = "";
 
+    /// <summary>--screenshot: a developer's PNG file of the game's window at the size of the window (--window, --scale), written once the frame --screenshot-frame is shown; null: none.</summary>
+    public string? Screenshot { get; private set; }
+
+    /// <summary>--screenshot-frame: the number of the frame shown (counted from 1) the screenshot is taken of (default 240).</summary>
+    public int ScreenshotFrame { get; private set; } = 240;
+
     public int Level { get; private set; }
 
     /// <summary>What was wrong with the command line, or null.</summary>
@@ -115,6 +128,12 @@ internal sealed class CommandLine
                     break;
                 case "--fullscreen":
                     cli.Fullscreen = true;
+                    break;
+                case "--hd-fonts":
+                    cli.HdFonts = true;
+                    break;
+                case "--no-hd-fonts":
+                    cli.HdFonts = false;
                     break;
                 case "--arrow-keys-walk":
                     cli.ArrowKeysWalk = true;
@@ -149,6 +168,13 @@ internal sealed class CommandLine
                         "controls" => 3,
                         _ => cli.FailNumber("--launcher-screenshot-tab needs general, advanced, cut or controls") ?? 0,
                     };
+                    break;
+                case "--screenshot":
+                    cli.Screenshot = Value() ?? cli.Fail("--screenshot needs a file");
+                    break;
+                case "--screenshot-frame":
+                    cli.ScreenshotFrame = int.TryParse(Value(), NumberStyles.None, CultureInfo.InvariantCulture, out var frame) && frame is >= 1 and <= 1_000_000
+                        ? frame : cli.FailNumber("--screenshot-frame needs a whole number from 1") ?? 240;
                     break;
                 case "--launcher-screenshot":
                     cli.LauncherScreenshot = Value() ?? cli.Fail("--launcher-screenshot needs a file");

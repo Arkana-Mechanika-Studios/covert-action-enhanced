@@ -1,0 +1,20 @@
+namespace CovertAction.Platform;
+
+/// <summary>
+/// One letter of the game's text as the graphics driver drew it into the screen's 320x200 picture, with what a host needs
+/// to draw it again at the window's resolution with a TrueType font (the player's option display.hdFonts, D-690). The
+/// picture itself is not changed by it: the driver hands over only the letters whose pixels it has checked are still
+/// on the screen (<see cref="IVideo.Present(ReadOnlySpan{byte}, ReadOnlySpan{uint}, ReadOnlySpan{HdGlyph})"/>).
+/// </summary>
+/// <remarks>Not in the original: display only, the game plays the same.</remarks>
+/// <param name="Font">The game's font number, 1 to 3 (FONTS.CV).</param>
+/// <param name="Character">The character's code.</param>
+/// <param name="X">The column of the letter's cell on the screen.</param>
+/// <param name="Y">The row of the letter's cell on the screen.</param>
+/// <param name="Foreground">The palette index the letter's pixels were drawn in (the colour code of the text, when it had one).</param>
+/// <param name="Opaque">The letter was drawn as a full cell with a background colour (draw mode 1), not as its own pixels only.</param>
+/// <param name="Background">The palette index of the cell's background when <paramref name="Opaque"/>.</param>
+/// <param name="Advance">How far the letter moves the pen: its width and the font's padding column.</param>
+/// <param name="Width">The width of the letter's own pixels (the advance less the padding column).</param>
+/// <param name="Ink">The letter's pixel rows from the top, the left-most pixel in the highest bit of each word.</param>
+public readonly record struct HdGlyph(int Font, byte Character, int X, int Y, byte Foreground, bool Opaque, byte Background, int Advance, int Width, ushort[] Ink);

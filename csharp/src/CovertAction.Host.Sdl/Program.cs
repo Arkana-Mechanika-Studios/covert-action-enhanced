@@ -123,11 +123,11 @@ internal static partial class Program
             _ => PictureScaling.PixelArt,
         };
         using var host = new SdlHost("Covert Action", new SdlWindowOptions(start.Width, start.Height, start.Fullscreen, scaling, start.SystemKeyRepeat, Mouse: start.Mouse,
-            Remap: new KeyRemap(start.KeyMap, start.PadMap)));
+            Remap: new KeyRemap(start.KeyMap, start.PadMap), Screenshot: cli.Screenshot, ScreenshotFrame: cli.ScreenshotFrame));
         var options = new GameOptions(GameSettings.SoundLetter(start.SoundCard), start.Joystick, start.Mt32Roms, ArrowKeysWalk: start.ArrowKeysWalk,
             MusicLetter: GameSettings.PartLetter(start.MusicCard), EffectsLetter: GameSettings.PartLetter(start.EffectsCard), Mouse: start.Mouse,
             AmigaFolder: start.AmigaFiles, AmigaOnlyWhereOriginal: start.AmigaOriginalOnly, AmigaPictures: start.AmigaPictures,
-            FixOriginalBugs: start.FixOriginalBugs, FixCampaignBugs: start.FixCampaignBugs, MouseChase: start.MouseChase, CutCapturedDossier: start.CutCapturedDossier, CutStandaloneChase: start.CutStandaloneChase, CutHardestCircuit: start.CutHardestCircuit, CutFillerTexts: start.CutFillerTexts, CutChaseGrounds: start.CutChaseGrounds, CutHomeRooms: start.CutHomeRooms);
+            FixOriginalBugs: start.FixOriginalBugs, FixCampaignBugs: start.FixCampaignBugs, MouseChase: start.MouseChase, CutCapturedDossier: start.CutCapturedDossier, CutStandaloneChase: start.CutStandaloneChase, CutHardestCircuit: start.CutHardestCircuit, CutFillerTexts: start.CutFillerTexts, CutChaseGrounds: start.CutChaseGrounds, CutHomeRooms: start.CutHomeRooms, HdFonts: start.HdFonts);
         var game = new Game(new GameFolder(gameFolder), host, start.SavesFolder ?? SavesFolder.Default, options);
         game.PartStarting += code => host.PartStarting(code);
         if (cli.Practice == "")

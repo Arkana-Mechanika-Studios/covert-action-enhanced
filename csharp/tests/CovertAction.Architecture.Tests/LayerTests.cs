@@ -47,7 +47,7 @@ public sealed class LayerTests
     /// binding, LGPL, which brings the native libmt32emu), the module the Roland driver's MIDI plays on with the player's ROMs.
     /// The settings project also links .NET's own Microsoft.Win32.Registry (GOG's and Steam's registrations, read to find the game).
     /// </summary>
-    private static readonly Dictionary<string, string> ThirdParty = new() { [AudioMt32] = "Mt32emu", [Settings] = "Microsoft.Win32.Registry" };
+    private static readonly Dictionary<string, string> ThirdParty = new() { [AudioMt32] = "Mt32emu", [Settings] = "Microsoft.Win32.Registry", [HostSdl] = "StbTrueTypeSharp" };
 
     /// <summary>What each product assembly may reference among the product assemblies (ARCHITECTURE.md "Layers").</summary>
     private static readonly Dictionary<string, string[]> MayReference = new()

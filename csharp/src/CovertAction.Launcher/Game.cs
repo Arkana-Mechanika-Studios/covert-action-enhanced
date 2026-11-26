@@ -125,7 +125,7 @@ public sealed class Game
         _folder = folder;
         var fonts = new FontSet(folder.Read(FontFile));
         var driverFile = McgaDriverFile.Read(folder.Read(GraphicsDriverFile));
-        Graphics = new McgaGraphicsDriver(fonts, driverFile.DefaultColours) { Traits = driverFile.Traits };
+        Graphics = new McgaGraphicsDriver(fonts, driverFile.DefaultColours) { Traits = driverFile.Traits, HdFonts = options.HdFonts };
         var link = new HostLink(Graphics, host);
         // the slow routines of the graphics code (the dissolve) show their progress frame by frame
         Graphics.FrameShown = link.WaitForFrame;

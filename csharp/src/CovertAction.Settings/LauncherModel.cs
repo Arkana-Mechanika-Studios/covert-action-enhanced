@@ -64,6 +64,7 @@ internal sealed class LauncherModel
 
     /// <summary>The mouse option as the launcher opened.</summary>
     private readonly bool _initialMouse;
+    private readonly bool _initialHdFonts;
     private readonly bool _initialMouseChase;
 
     /// <summary>The two bug-fix options as the launcher opened.</summary>
@@ -98,6 +99,7 @@ internal sealed class LauncherModel
         WindowIndex = Windows.IndexOf(window);
         Fullscreen = start.Fullscreen;
         Scaling = start.Scaling;
+        HdFonts = _initialHdFonts = start.HdFonts;
         SoundCard = start.SoundCard;
         Controls = start.Controls;
         _mt32Roms = IsFixed("sound.mt32Roms", out _) ? start.Mt32Roms : Blank(s.Mt32Roms);
@@ -218,6 +220,9 @@ internal sealed class LauncherModel
     public int WindowIndex { get; set; }
 
     public bool Fullscreen { get; set; }
+
+    /// <summary>The game's text at the window's resolution with TrueType fonts (display.hdFonts, D-690).</summary>
+    public bool HdFonts { get; set; }
 
     /// <summary>One of <see cref="Scalings"/>' values.</summary>
     public string Scaling { get; set; }
@@ -421,6 +426,10 @@ internal sealed class LauncherModel
         {
             changes["display.scaling"] = Scaling;
         }
+        if (HdFonts != _initialHdFonts)
+        {
+            changes["display.hdFonts"] = HdFonts;
+        }
         if (SoundCard != _initial.SoundCard)
         {
             changes["sound.card"] = SoundCard;
@@ -530,6 +539,7 @@ internal sealed class LauncherModel
         s.Resolution = exact ? null : $"{window.Width}x{window.Height}";
         s.Fullscreen = Fullscreen;
         s.Scaling = Scaling;
+        s.HdFonts = HdFonts;
         s.SoundCard = SoundCard;
         s.Controls = Controls;
         s.Mt32Roms = Mt32Roms;

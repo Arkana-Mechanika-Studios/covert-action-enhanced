@@ -35,8 +35,18 @@ public interface IVideo
     void Present(ReadOnlySpan<byte> pixels, ReadOnlySpan<uint> palette);
 
     /// <summary>
+    /// Shows a picture of the game's screen with the letters of its text that a host may draw again at the window's resolution
+    /// (the player's option display.hdFonts, D-690). The picture is the same as for <see cref="Present(ReadOnlySpan{byte}, ReadOnlySpan{uint})"/>.
+    /// </summary>
+    /// <param name="pixels">320x200 palette indices, row by row from the top.</param>
+    /// <param name="palette">The 256 colours as 0xRRGGBB.</param>
+    /// <param name="glyphs">The letters the picture shows, in the order they were drawn; each is on the picture as it says.</param>
+    /// <remarks>Not in the original: display only. Without its own: the picture alone.</remarks>
+    void Present(ReadOnlySpan<byte> pixels, ReadOnlySpan<uint> palette, ReadOnlySpan<HdGlyph> glyphs) => Present(pixels, palette);
+
+    /// <summary>
     /// Shows the PC's 80x25 text page (video mode 3: 9x16 cells, 720x400 pixels, shown at the 4:3 shape of the
-    /// picture) in place of the game's picture, until the next <see cref="Present"/>.
+    /// picture) in place of the game's picture, until the next <see cref="Present(ReadOnlySpan{byte}, ReadOnlySpan{uint})"/>.
     /// </summary>
     void PresentText(TextScreen screen);
 }

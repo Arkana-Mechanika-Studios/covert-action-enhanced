@@ -21,8 +21,15 @@
     <InternalsVisibleTo Include="CovertAction.Settings.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <!-- the TrueType rasteriser of the HD fonts option (display.hdFonts, D-690): a C# port of stb_truetype (public domain / MIT; THIRD_PARTY_NOTICES.md) -->
+    <PackageReference Include="StbTrueTypeSharp" Version="1.26.12" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- the VGA's 8x16 text font (provenance: THIRD_PARTY_NOTICES.md) -->
     <EmbeddedResource Include="Resources/vga-8x16.b64" LogicalName="CovertAction.Host.Sdl.vga-8x16.b64" />
+    <!-- the HD fonts option's TrueType fonts: Inter (SIL OFL) and DejaVu Sans Mono (Bitstream Vera / DejaVu licence); THIRD_PARTY_NOTICES.md -->
+    <EmbeddedResource Include="Resources/Inter-Regular.ttf" LogicalName="CovertAction.Host.Sdl.Inter-Regular.ttf" />
+    <EmbeddedResource Include="Resources/DejaVuSansMono.ttf" LogicalName="CovertAction.Host.Sdl.DejaVuSansMono.ttf" />
   </ItemGroup>
   <ItemGroup Condition="'$(RuntimeIdentifier)' == '' or $(RuntimeIdentifier.StartsWith('win'))">
     <!-- SDL 3.4.20, the official Windows x64 release (zlib licence, see THIRD_PARTY_NOTICES.md), next to the program -->

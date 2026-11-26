@@ -102,6 +102,7 @@ internal sealed class LauncherScreen
         Window,
         Fullscreen,
         Scaling,
+        HdFonts,
         Sound,
         Test,
         Controls,
@@ -200,7 +201,7 @@ internal sealed class LauncherScreen
 
     // Tab and the arrows go through General's rows, then Advanced's (its tab opens), then the buttons
     private IEnumerable<Item> Order =>
-        new[] { Item.GameFolder, Item.GameChange, Item.Window, Item.Fullscreen, Item.Scaling, Item.Sound, Item.Test, Item.Controls, Item.Saves, Item.SavesChange,
+        new[] { Item.GameFolder, Item.GameChange, Item.Window, Item.Fullscreen, Item.Scaling, Item.HdFonts, Item.Sound, Item.Test, Item.Controls, Item.Saves, Item.SavesChange,
             Item.Roms, Item.RomsChange, Item.AmigaFiles, Item.AmigaChange, Item.AmigaOriginalOnly, Item.AmigaPictures, Item.Music, Item.MixTest, Item.Effects, Item.FixOriginalBugs, Item.FixCampaignBugs, Item.CutCapturedDossier, Item.CutStandaloneChase, Item.CutHardestCircuit, Item.CutFillerTexts, Item.CutChaseGrounds, Item.CutHomeRooms,
             Item.KeyRepeat, Item.ArrowKeysWalk, Item.Mouse, Item.KeyPick, Item.KeyBind, Item.KeyClear, Item.KeysReset, Item.PadPick, Item.PadKey, Item.PadReset, Item.Save, Item.Play }
             .Where(i => i is not (Item.Test or Item.MixTest) || _context.SoundTest is not null);
@@ -259,7 +260,7 @@ internal sealed class LauncherScreen
 
     private static bool IsButton(Item item) => item is Item.GameChange or Item.SavesChange or Item.RomsChange or Item.AmigaChange or Item.Test or Item.MixTest or Item.KeyBind or Item.KeyClear or Item.KeysReset or Item.PadReset or Item.Save or Item.Play;
 
-    private static bool IsSelect(Item item) => item is Item.Window or Item.Fullscreen or Item.Scaling or Item.Sound or Item.Controls or Item.AmigaOriginalOnly or Item.AmigaPictures or Item.KeyRepeat or Item.ArrowKeysWalk or Item.Music or Item.Effects or Item.Mouse or Item.FixOriginalBugs or Item.FixCampaignBugs or Item.CutCapturedDossier or Item.CutStandaloneChase or Item.CutHardestCircuit or Item.CutFillerTexts or Item.CutChaseGrounds or Item.CutHomeRooms or Item.KeyPick or Item.PadPick or Item.PadKey;
+    private static bool IsSelect(Item item) => item is Item.Window or Item.Fullscreen or Item.Scaling or Item.HdFonts or Item.Sound or Item.Controls or Item.AmigaOriginalOnly or Item.AmigaPictures or Item.KeyRepeat or Item.ArrowKeysWalk or Item.Music or Item.Effects or Item.Mouse or Item.FixOriginalBugs or Item.FixCampaignBugs or Item.CutCapturedDossier or Item.CutStandaloneChase or Item.CutHardestCircuit or Item.CutFillerTexts or Item.CutChaseGrounds or Item.CutHomeRooms or Item.KeyPick or Item.PadPick or Item.PadKey;
 
     private LauncherChoice? Key(KeyPressed key)
     {
@@ -356,6 +357,7 @@ internal sealed class LauncherScreen
         Item.Window => "display.scale",
         Item.Fullscreen => "display.fullscreen",
         Item.Scaling => "display.scaling",
+        Item.HdFonts => "display.hdFonts",
         Item.Sound => "sound.card",
         Item.Controls => "input.controls",
         Item.Saves or Item.SavesChange => "savesFolder",
@@ -451,6 +453,9 @@ internal sealed class LauncherScreen
                 break;
             case Item.Scaling:
                 _model.CycleScaling(step);
+                break;
+            case Item.HdFonts:
+                _model.HdFonts = !_model.HdFonts;
                 break;
             case Item.Sound:
                 _context.SoundTest?.Stop();
@@ -1027,6 +1032,7 @@ internal sealed class LauncherScreen
             y = Select(y, "Window size", LauncherModel.SizeLabel(_model.Windows[_model.WindowIndex]), Item.Window);
             y = Select(y, "Fullscreen", _model.Fullscreen ? "Yes" : "No", Item.Fullscreen);
             y = Select(y, "Picture scaling", LauncherModel.Label(LauncherModel.Scalings, _model.Scaling), Item.Scaling);
+            y = Select(y, "HD fonts", _model.HdFonts ? "Yes" : "No", Item.HdFonts);
 
             y = Section("Sound and controls", y);
             var test = _context.SoundTest is { } soundTest ? (soundTest.Playing ? "Stop" : "Test sound") : null;
@@ -1265,6 +1271,7 @@ internal sealed class LauncherScreen
             Item.Window => "The window's size when the game starts; the picture keeps the original's 4:3 shape. The window can still be resized while you play." + fixedNote,
             Item.Fullscreen => "Yes: the game fills the screen, the picture in its 4:3 shape with black bars beside it." + fixedNote,
             Item.Scaling => "How the 320x200 picture is enlarged. Pixel art: every game pixel the same size, only the edges between them blended (the default). Nearest: hard pixels, some a window pixel wider than others. Smooth: blurred." + fixedNote,
+            Item.HdFonts => "Not in the original (D-690). Yes: the game's text is drawn again at the window's resolution with TrueType fonts, over the picture, in the same places and colours; the picture itself, the layout and the game are unchanged. The mouse pointer and this launcher are not affected. No (the default): the original's bitmap letters." + fixedNote,
             Item.Sound => "The sound card the game plays on: the answer to the original's set-up question, which the game no longer asks (AdLib by default). The MT-32 is Munt's emulation with your own ROM files (Advanced tab)." + fixedNote,
             Item.Test => "Plays the theme tune for a few seconds on the chosen card, through your game's own sound driver.",
             Item.Controls => "Keyboard and joystick (the default): a joystick or gamepad works as the PC's joystick, and the game first asks you to hold it at its corners to calibrate it. Keyboard only: no calibration, the joystick is not read. The answer to the original's set-up question, which the game no longer asks." + fixedNote,

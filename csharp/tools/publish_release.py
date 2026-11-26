@@ -137,6 +137,9 @@ def main():
         "addresses. The program loads both at run time: libraries built from that source (or changed ones) put in their\n"
         "place are used instead.\n", encoding="utf-8")
     shutil.copyfile(ROOT / "docs" / "licenses" / "CovertActionTools.txt", licences / "CovertActionTools-MIT.txt")
+    # the HD fonts option's two TrueType fonts, inside the program (D-690)
+    shutil.copyfile(ROOT / "docs" / "licenses" / "Inter-OFL.txt", licences / "Inter-OFL.txt")
+    shutil.copyfile(ROOT / "docs" / "licenses" / "DejaVuSansMono-LICENSE.txt", licences / "DejaVuSansMono-LICENSE.txt")
     root = dotnet_root()
     for licence, target in [("LICENSE.txt", "dotnet-LICENSE.txt"), ("ThirdPartyNotices.txt", "dotnet-ThirdPartyNotices.txt")]:
         if not (root / licence).exists():
@@ -151,6 +154,8 @@ def main():
         "  dotnet-ThirdPartyNotices.txt  the .NET runtime's third-party notices\n"
         "  CovertActionTools-MIT.txt     CovertActionTools (MIT): the readers of the game's packed programs and\n"
         "                                animations follow its code\n"
+        "  Inter-OFL.txt                 Inter (SIL Open Font License 1.1), a TrueType font of the HD fonts option, inside the program\n"
+        "  DejaVuSansMono-LICENSE.txt    DejaVu Sans Mono (Bitstream Vera / DejaVu licence), the other font of that option, inside the program\n"
         "The VGA 8x16 text font is DOSBox-X's (GNU GPL v2 or later); more in THIRD_PARTY_NOTICES.md.\n", encoding="utf-8")
     (folder / "MT32_ROMS").mkdir(exist_ok=True)
     (folder / "MT32_ROMS" / "README.txt").write_text(
@@ -167,7 +172,7 @@ def main():
     for needed in [*programs, "README.txt", "RELEASE_NOTES.md", "LICENSE",
                    "THIRD_PARTY_NOTICES.md", "licences/README.txt", "licences/SDL3-zlib.txt", "licences/mt32emu-LGPL-2.1.txt",
                    "licences/mt32emu-SOURCE.txt", "licences/dotnet-LICENSE.txt", "licences/dotnet-ThirdPartyNotices.txt",
-                   "licences/CovertActionTools-MIT.txt"]:
+                   "licences/CovertActionTools-MIT.txt", "licences/Inter-OFL.txt", "licences/DejaVuSansMono-LICENSE.txt"]:
         if not (folder / needed).exists():
             sys.exit(f"the release lacks {needed}")
 

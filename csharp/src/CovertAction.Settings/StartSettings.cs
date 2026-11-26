@@ -33,6 +33,9 @@ internal sealed record StartSettings
 
     public string Scaling { get; init; } = "pixelart";
 
+    /// <summary>The game's text drawn at the window's resolution with TrueType fonts (display.hdFonts, D-690; off by default).</summary>
+    public bool HdFonts { get; init; }
+
     /// <summary>One of <see cref="GameSettings.SoundCards"/>: the set-up screen's sound answer.</summary>
     public string SoundCard { get; init; } = GameSettings.DefaultSoundCard;
 
@@ -147,6 +150,7 @@ internal sealed record StartSettings
             return fromFile ?? false;
         }
         var fullscreen = Switch("display.fullscreen", cli.Fullscreen, "--fullscreen", file.Fullscreen);
+        var hdFonts = Switch("display.hdFonts", cli.HdFonts, cli.HdFonts == false ? "--no-hd-fonts" : "--hd-fonts", file.HdFonts);
         var arrowsWalk = Switch("input.arrowKeysWalk", cli.ArrowKeysWalk, "--arrow-keys-walk", file.ArrowKeysWalk);
         var mouse = Switch("input.mouse", cli.Mouse, cli.Mouse == false ? "--no-mouse" : "--mouse", file.Mouse);
         var mouseChase = Switch("input.mouseChase", cli.MouseChase, cli.MouseChase == false ? "--no-mouse-chase" : "--mouse-chase", file.MouseChase);
@@ -172,6 +176,7 @@ internal sealed record StartSettings
             Height = size.Height,
             Fullscreen = fullscreen,
             Scaling = scaling,
+            HdFonts = hdFonts,
             SoundCard = card,
             Controls = controls,
             Mt32Roms = roms,

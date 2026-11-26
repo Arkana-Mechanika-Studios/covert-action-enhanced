@@ -224,6 +224,7 @@ internal static class SettingsFile
                     break;
                 case "fullscreen": settings.Fullscreen = Boolean(key, property.Value) ?? settings.Fullscreen; break;
                 case "scaling": settings.Scaling = OneOf(key, property.Value, GameSettings.Scalings) ?? settings.Scaling; break;
+                case "hdFonts": settings.HdFonts = Boolean(key, property.Value) ?? settings.HdFonts; break;
                 default: Unknown(key); break;
             }
         }
@@ -424,7 +425,10 @@ internal static class SettingsFile
             // How the 320x200 picture is enlarged: "pixelart" (every game pixel the same size, only the edges between
             // them blended), "nearest" (hard pixels; some a window pixel wider than others) or "smooth" (blurred).
             // Command line: --scaling <name>.
-            "scaling": "pixelart"
+            "scaling": "pixelart",
+            // true: the game's text drawn again at the window's resolution with TrueType fonts (not in the original; the
+            // game's own 320x200 picture and layout stay the same). Command line: --hd-fonts, --no-hd-fonts.
+            "hdFonts": false
           },
 
           "sound": {

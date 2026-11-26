@@ -4,6 +4,7 @@
 // (csharp/docs/PERFORMANCE.md): the PC keyboard's own repeat and the BIOS's 15-key buffer, precise frame waits, a timing trace;
 // the mouse as a player option (csharp/docs/MOUSE-SUPPORT.md: the system's pointer, mapped through PictureLayout);
 // a controller as the PC's joystick (SdlJoystick).
+using System.Runtime.InteropServices;
 using CovertAction.Platform;
 using CovertAction.Settings;
 
@@ -25,6 +26,19 @@ internal sealed class SdlHost : IHost, IVideo, IInput, IClock, IDisposable
     private readonly uint[] _argb = new uint[ScreenWidth * ScreenHeight];
     private readonly IntPtr _textTexture;
     private readonly uint[] _textArgb = new uint[TextModeRaster.Width * TextModeRaster.Height];
+    private readonly SdlScreenshot? _screenshot;
+    private int _presented;
+
+    // the HD fonts option's layer (D-690): the text drawn at the window's resolution over the picture, kept while nothing it shows changes
+    private readonly HdFontSet _hdFonts = new();
+    private readonly HdTextLayer _hd;
+    private IntPtr _layerTexture;
+    private (int Width, int Height) _layerSize;
+    private uint[] _layerArgb = [];
+    private byte[]? _layerPixels;
+    private readonly uint[] _layerColours = new uint[256];
+    private HdGlyph[] _layerGlyphs = [];
+    private bool _layerDrawn;
     private readonly Queue<int> _keys = new();
     private readonly System.Diagnostics.Stopwatch _watch = System.Diagnostics.Stopwatch.StartNew();
     private readonly FrameTrace? _trace = FrameTrace.FromEnvironment();
@@ -88,6 +102,8 @@ internal sealed class SdlHost : IHost, IVideo, IInput, IClock, IDisposable
     public SdlHost(string title, SdlWindowOptions options)
     {
         _systemRepeat = options.SystemKeyRepeat;
+        _hd = new HdTextLayer(_hdFonts.Font);
+        _screenshot = options.Screenshot is { } shot ? new SdlScreenshot(shot, Math.Max(1, options.ScreenshotFrame), options.Width, options.Height) : null;
         _remap = options.Remap ?? KeyRemap.None;
         _pointer = options.Mouse ? new PointerLatch() : null;
         if (!SdlNative.SDL_Init(SdlNative.InitVideo | SdlNative.InitEvents))
@@ -200,22 +216,118 @@ internal sealed class SdlHost : IHost, IVideo, IInput, IClock, IDisposable
         _trace?.Slept(Math.Max(0, left), start, frame: true);
     }
 
-    public void Present(ReadOnlySpan<byte> pixels, ReadOnlySpan<uint> palette)
+    public void Present(ReadOnlySpan<byte> pixels, ReadOnlySpan<uint> palette) => Present(pixels, palette, default);
+
+    public void Present(ReadOnlySpan<byte> pixels, ReadOnlySpan<uint> palette, ReadOnlySpan<HdGlyph> glyphs)
+    {
+        var start = System.Diagnostics.Stopwatch.GetTimestamp();
+        var (converted, uploaded) = Draw(pixels, palette, glyphs);
+        if (_screenshot is { } shot && ++_presented == shot.Frame)
+        {
+            Capture(shot, pixels, palette, glyphs);
+        }
+        SdlNative.SDL_RenderPresent(_renderer);
+        _trace?.Frame(false, start, converted, uploaded, System.Diagnostics.Stopwatch.GetTimestamp());
+    }
+
+    /// <summary>
+    /// The picture, and over it the HD fonts layer when the picture has letters to draw again (D-690), drawn into the renderer's
+    /// target (the window, or the texture of a screenshot).
+    /// </summary>
+    /// <returns>The times the picture was converted and was uploaded, for the trace.</returns>
+    private (long Converted, long Uploaded) Draw(ReadOnlySpan<byte> pixels, ReadOnlySpan<uint> palette, ReadOnlySpan<HdGlyph> glyphs)
     {
         const uint opaque = 0xff000000;
-        var start = System.Diagnostics.Stopwatch.GetTimestamp();
         for (var i = 0; i < _argb.Length; i++)
         {
             _argb[i] = opaque | palette[pixels[i]];
+        }
+        var place = PicturePlace();
+        var layer = glyphs.Length > 0 && place.Width > 0 && place.Height > 0 && HdLayer(pixels, palette, glyphs, place.Width, place.Height);
+        if (layer)
+        {
+            // the letters' own pixels are taken out of the picture: each gets the background the layer gives it
+            foreach (var (at, colour) in _hd.Erasures)
+            {
+                _argb[at] = colour;
+            }
         }
         var converted = System.Diagnostics.Stopwatch.GetTimestamp();
         SdlNative.SDL_UpdateTexture(_texture, IntPtr.Zero, _argb, ScreenWidth * sizeof(uint));
         var uploaded = System.Diagnostics.Stopwatch.GetTimestamp();
         SdlNative.SDL_SetRenderDrawColor(_renderer, 0, 0, 0, 255);
         SdlNative.SDL_RenderClear(_renderer);
-        SdlNative.RenderCopy(_renderer, _texture, PicturePlace());
-        SdlNative.SDL_RenderPresent(_renderer);
-        _trace?.Frame(false, start, converted, uploaded, System.Diagnostics.Stopwatch.GetTimestamp());
+        SdlNative.RenderCopy(_renderer, _texture, place);
+        if (layer)
+        {
+            SdlNative.RenderCopy(_renderer, _layerTexture, place);
+        }
+        return (converted, uploaded);
+    }
+
+    /// <summary>
+    /// Has the layer's texture show these letters at this size (the texture is kept while the picture, its colours, the letters and
+    /// the size stay the same); false when no letter can be drawn.
+    /// </summary>
+    private bool HdLayer(ReadOnlySpan<byte> pixels, ReadOnlySpan<uint> palette, ReadOnlySpan<HdGlyph> glyphs, int width, int height)
+    {
+        if (_layerPixels is not null && _layerSize == (width, height) && pixels.SequenceEqual(_layerPixels) && palette.SequenceEqual(_layerColours) && glyphs.SequenceEqual(_layerGlyphs))
+        {
+            return _layerDrawn;
+        }
+        if (_layerSize != (width, height) || _layerTexture == IntPtr.Zero)
+        {
+            if (_layerTexture != IntPtr.Zero)
+            {
+                SdlNative.SDL_DestroyTexture(_layerTexture);
+            }
+            _layerTexture = SdlNative.SDL_CreateTexture(_renderer, SdlNative.PixelFormatArgb8888, SdlNative.TextureAccessStreaming, width, height);
+            SdlNative.SDL_SetTextureScaleMode(_layerTexture, SdlNative.ScaleModeNearest);
+            SdlNative.SDL_SetTextureBlendMode(_layerTexture, SdlNative.BlendModeBlend);
+            _layerSize = (width, height);
+            _layerArgb = new uint[width * height];
+        }
+        _layerDrawn = _hd.Compose(pixels, palette, glyphs, width, height, _layerArgb);
+        if (_layerDrawn)
+        {
+            SdlNative.SDL_UpdateTexture(_layerTexture, IntPtr.Zero, _layerArgb, width * sizeof(uint));
+        }
+        _layerPixels = pixels.ToArray();
+        palette.CopyTo(_layerColours);
+        _layerGlyphs = glyphs.ToArray();
+        return _layerDrawn;
+    }
+
+    /// <summary>
+    /// A developer's screenshot (--screenshot): the frame as the window would show it at the size asked for, drawn into a texture of
+    /// that size, read back and written as a PNG file; the game then ends.
+    /// </summary>
+    private void Capture(SdlScreenshot shot, ReadOnlySpan<byte> pixels, ReadOnlySpan<uint> palette, ReadOnlySpan<HdGlyph> glyphs)
+    {
+        var target = SdlNative.SDL_CreateTexture(_renderer, SdlNative.PixelFormatArgb8888, SdlNative.TextureAccessTarget, shot.Width, shot.Height);
+        try
+        {
+            SdlNative.SDL_SetRenderTarget(_renderer, target);
+            Draw(pixels, palette, glyphs);
+            var read = new int[shot.Width * shot.Height];
+            var ok = SdlNative.ReadPixels(_renderer, read, shot.Width, shot.Height);
+            SdlNative.SDL_SetRenderTarget(_renderer, IntPtr.Zero);
+            if (ok)
+            {
+                Settings.Drawing.Png.Write(shot.File, MemoryMarshal.Cast<int, uint>(read), shot.Width, shot.Height);
+                Console.WriteLine($"The screenshot ({shot.Width} x {shot.Height}) is in {Path.GetFullPath(shot.File)}.");
+            }
+            else
+            {
+                Console.Error.WriteLine("The screenshot could not be read back: " + SdlNative.GetErrorText());
+            }
+        }
+        finally
+        {
+            SdlNative.SDL_SetRenderTarget(_renderer, IntPtr.Zero);
+            SdlNative.SDL_DestroyTexture(target);
+        }
+        QuitRequested = true;
     }
 
     public void PresentText(TextScreen screen)
@@ -368,6 +480,11 @@ internal sealed class SdlHost : IHost, IVideo, IInput, IClock, IDisposable
         _joystick?.Dispose();
         Audio.Dispose();
         _trace?.Dispose();
+        if (_layerTexture != IntPtr.Zero)
+        {
+            SdlNative.SDL_DestroyTexture(_layerTexture);
+        }
+        _hdFonts.Dispose();
         SdlNative.SDL_DestroyTexture(_textTexture);
         SdlNative.SDL_DestroyTexture(_texture);
         SdlNative.SDL_DestroyRenderer(_renderer);
@@ -430,4 +547,10 @@ internal enum PictureScaling
 /// <param name="SystemKeyRepeat">A held key repeats at the system's rate (else the PC keyboard's).</param>
 /// <param name="Remap">The player's key remapping and the pad's extra buttons (input.keyMap, input.padMap; D-671, D-672); null: none.</param>
 /// <param name="Mouse">The mouse in the menus (input.mouse): the system's pointer over the window, read by the game.</param>
-internal sealed record SdlWindowOptions(int Width, int Height, bool Fullscreen = false, PictureScaling Scaling = PictureScaling.PixelArt, bool SystemKeyRepeat = false, bool Mouse = false, KeyRemap? Remap = null);
+/// <param name="Screenshot">A developer's screenshot (--screenshot): the PNG file the window's picture, at the size of the window, is written to; null: none.</param>
+/// <param name="ScreenshotFrame">The number of the frame shown the screenshot is taken of (--screenshot-frame).</param>
+internal sealed record SdlWindowOptions(int Width, int Height, bool Fullscreen = false, PictureScaling Scaling = PictureScaling.PixelArt, bool SystemKeyRepeat = false, bool Mouse = false, KeyRemap? Remap = null,
+    string? Screenshot = null, int ScreenshotFrame = 0);
+
+/// <summary>A developer's screenshot to take: the file, the frame it is taken of and its size.</summary>
+internal sealed record SdlScreenshot(string File, int Frame, int Width, int Height);
