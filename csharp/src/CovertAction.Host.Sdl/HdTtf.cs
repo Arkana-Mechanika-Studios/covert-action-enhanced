@@ -27,10 +27,12 @@ internal sealed unsafe class HdTtf : IDisposable
     /// <param name="capitalRows">The height, in game pixel rows, of the bitmap font's capitals.</param>
     /// <param name="baselineRow">The row of the bitmap font's cell its capitals stand on: the number of rows from the cell's top to their foot.</param>
     /// <param name="perCell">The letters of the bitmap font all have one width: each is placed in its own cell, not laid out as a word.</param>
-    public HdTtf(byte[] file, int capitalRows, int baselineRow, bool perCell = false)
+    /// <param name="spaceColumns">How far the bitmap font's space moves the pen, in game pixel columns (0: unknown).</param>
+    public HdTtf(byte[] file, int capitalRows, int baselineRow, bool perCell = false, int spaceColumns = 0)
     {
         PerCell = perCell;
         CapitalRows = capitalRows;
+        SpaceColumns = spaceColumns;
         BaselineRow = baselineRow;
         _data = GCHandle.Alloc(file, GCHandleType.Pinned);
         var data = (byte*)_data.AddrOfPinnedObject();
@@ -49,6 +51,9 @@ internal sealed unsafe class HdTtf : IDisposable
 
     /// <summary>The height in game pixel rows of the bitmap font's capitals.</summary>
     public int CapitalRows { get; }
+
+    /// <summary>How far the bitmap font's space moves the pen, in game pixel columns (0: unknown); the words of a line that are one or two of them apart are laid out as one run.</summary>
+    public int SpaceColumns { get; }
 
     /// <summary>The number of rows from the top of a cell to the foot of the capitals.</summary>
     public int BaselineRow { get; }

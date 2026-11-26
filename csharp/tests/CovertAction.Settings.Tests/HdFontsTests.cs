@@ -382,6 +382,29 @@ public sealed class HdFontsTests
     }
 
     [Fact]
+    public void TheWordsOfALineOneSpaceApartAreSetWithTheFontsOwnSpaceAndAWiderGapKeepsItsColumn()
+    {
+        using var fonts = new HdFontSet();
+        var pixels = new byte[320 * 200];
+        Array.Fill(pixels, (byte)Paper);
+        var palette = new uint[256];
+        palette[Paper] = 0x203040;
+        palette[InkColour] = 0xE0E060;
+        HdGlyph Letter(int x, int word) => new(1, (byte)'H', x, 20, InkColour, false, 0, 6, 5, CapitalH, word);
+        // "HH HH   HH" in font 1, whose space moves the pen 7 columns: one space, then three
+        HdGlyph[] glyphs = [Letter(10, 1), Letter(16, 1), Letter(29, 2), Letter(35, 2), Letter(62, 3), Letter(68, 3)];
+        var (width, height) = (1280, 960);
+        var layer = new uint[width * height];
+        Assert.True(Layer(fonts).Compose(pixels, palette, glyphs, width, height, layer));
+        var inked = Enumerable.Range(0, width).Where(x => Enumerable.Range(0, height).Any(y => layer[y * width + x] == (0xFF000000u | palette[InkColour]))).ToArray();
+        double sx = width / 320.0;
+        // the second word follows the first at the TrueType font's space, well left of where the bitmap word ends
+        Assert.True(inked.Where(x => x < 55 * sx).Max() < (35 + 5) * sx - 8, "the second word was not drawn closer to the first");
+        // the third, three spaces on, starts where the bitmap word starts
+        Assert.InRange(inked.Where(x => x >= 55 * sx).Min(), 62 * sx - 2, 62 * sx + 3);
+    }
+
+    [Fact]
     public void AWordWithALetterTheFontLacksStaysBitmapWhole()
     {
         using var fonts = new HdFontSet();

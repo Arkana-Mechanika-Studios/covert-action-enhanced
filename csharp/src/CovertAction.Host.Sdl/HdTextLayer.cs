@@ -88,9 +88,9 @@ internal sealed class HdTextLayer
         }
         Array.Clear(layer, 0, width * height);
         double sx = (double)width / Width, sy = (double)height / Height;
-        foreach (var (letters, font) in drawn)
+        foreach (var (letters, spaces, font) in Runs(drawn))
         {
-            foreach (var (glyph, raster) in Place(letters, font, sx, sy))
+            foreach (var (glyph, raster) in Place(letters, spaces, font, sx, sy))
             {
                 Draw(pixels, palette, glyph, raster, width, height, sx, sy, layer);
                 foreach (var at in InkCells(glyph))
@@ -107,7 +107,7 @@ internal sealed class HdTextLayer
     /// the TrueType font's own advances (and its kerning), starting where the bitmap word's first letter starts; a word that comes out
     /// wider than the bitmap word is narrowed, letters and advances alike, to the bitmap word's width; never stretched.
     /// </summary>
-    private static IEnumerable<(HdGlyph Glyph, HdRaster Raster)> Place(List<HdGlyph> letters, HdTtf font, double sx, double sy)
+    private static IEnumerable<(HdGlyph Glyph, HdRaster Raster)> Place(List<HdGlyph> letters, List<int> spaces, HdTtf font, double sx, double sy)
     {
         if (font.PerCell)
         {
@@ -120,9 +120,12 @@ internal sealed class HdTextLayer
         var scale = font.UnitScale(sy);
         var span = (letters[^1].X + letters[^1].Width - letters[0].X) * sx;
         var advances = new double[letters.Count];
+        var space = font.Advance((byte)' ', (byte)' ', scale);
         for (var i = 0; i < letters.Count - 1; i++)
         {
-            advances[i] = font.Advance(letters[i].Character, letters[i + 1].Character, scale);
+            advances[i] = spaces[i + 1] == 0
+                ? font.Advance(letters[i].Character, letters[i + 1].Character, scale)
+                : font.Advance(letters[i].Character, (byte)' ', scale) + (spaces[i + 1] - 1) * space + font.Advance((byte)' ', letters[i + 1].Character, scale);
         }
         var first = font.Bitmap(letters[0].Character, scale, scale);
         var last = font.Bitmap(letters[^1].Character, scale, scale);
@@ -141,6 +144,39 @@ internal sealed class HdTextLayer
             yield return (glyph, new HdRaster(left, top, bitmap.Width, bitmap.Height, bitmap.Coverage));
             pen += advances[i] * squeeze;
         }
+    }
+
+    /// <summary>
+    /// The words joined into runs: the words of one line, font and colour that are one or two of the bitmap font's spaces apart are one
+    /// run, laid out with the TrueType font's own spaces (<c>Spaces</c>: for each letter, the spaces before it); a wider gap, as a
+    /// column the game lines up with spaces, starts a new run where the bitmap word starts. A font of one width keeps each letter alone.
+    /// </summary>
+    private static List<(List<HdGlyph> Letters, List<int> Spaces, HdTtf Font)> Runs(List<(List<HdGlyph> Letters, HdTtf Font)> words)
+    {
+        var runs = new List<(List<HdGlyph> Letters, List<int> Spaces, HdTtf Font)>();
+        foreach (var (letters, font) in words.OrderBy(w => w.Letters[0].Font).ThenBy(w => w.Letters[0].Y).ThenBy(w => w.Letters[0].X))
+        {
+            var spaces = 0;
+            if (!font.PerCell && font.SpaceColumns > 0 && runs.Count > 0 && runs[^1].Font == font)
+            {
+                var last = runs[^1].Letters[^1];
+                var gap = letters[0].X - (last.X + last.Advance);
+                if (letters[0].Y == last.Y && letters[0].Foreground == last.Foreground && gap > 0 && gap % font.SpaceColumns == 0 && gap / font.SpaceColumns <= 2)
+                {
+                    spaces = gap / font.SpaceColumns;
+                }
+            }
+            if (spaces == 0)
+            {
+                runs.Add(([], [], font));
+            }
+            for (var i = 0; i < letters.Count; i++)
+            {
+                runs[^1].Letters.Add(letters[i]);
+                runs[^1].Spaces.Add(i == 0 ? spaces : 0);
+            }
+        }
+        return runs;
     }
 
     /// <summary>The numbers of the picture's pixels a letter's ink is on.</summary>
