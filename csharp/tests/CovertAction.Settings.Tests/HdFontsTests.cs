@@ -170,7 +170,7 @@ public sealed class HdFontsTests
             for (var i = 0; i < 6; i++)
             {
                 int x = 3 + line % 7 + i * 6, y = 4 + line * 15;
-                glyphs.Add(new HdGlyph(font, (byte)'H', x, y, InkColour, false, 0, 6, 5, CapitalH, words ? line + 1 : 0));
+                glyphs.Add(new HdGlyph(font, (byte)'H', x, y, InkColour, false, 0, 6, 5, CapitalH, words ? line + 1 : 0, Under: Under(CapitalH, Paper)));
                 for (var row = 0; row < CapitalH.Length; row++)
                 {
                     for (var column = 0; column < 5; column++)
@@ -185,6 +185,13 @@ public sealed class HdFontsTests
         }
         return (pixels, palette, [.. glyphs]);
     }
+
+    /// <summary>The under pixels of a letter's ink, all one colour.</summary>
+    private static byte[] Under(ushort[] ink, int colour) => Enumerable.Repeat((byte)colour, ink.Sum(row => System.Numerics.BitOperations.PopCount(row))).ToArray();
+
+    /// <summary>The window columns where the layer is clearly inked (alpha from a half up).</summary>
+    private static int[] InkedColumns(uint[] layer, int width, int height) =>
+        [.. Enumerable.Range(0, width).Where(x => Enumerable.Range(0, height).Any(y => layer[y * width + x] >> 24 >= 0x80))];
 
     private static HdTextLayer Layer(HdFontSet fonts) => new(fonts.Font);
 
@@ -222,47 +229,9 @@ public sealed class HdFontsTests
         }
         Assert.DoesNotContain(frame, c => c == (0xFF000000u | palette[InkColour]));
 
-        // every window pixel of every cell of a letter's ink is drawn by the layer
-        double sx = width / 320.0, sy = height / 200.0;
-        var missing = 0;
-        foreach (var glyph in glyphs)
-        {
-            for (var row = 0; row < glyph.Ink.Length; row++)
-            {
-                for (var column = 0; column < glyph.Width; column++)
-                {
-                    if ((glyph.Ink[row] << column & 0x8000) == 0)
-                    {
-                        continue;
-                    }
-                    int cx = glyph.X + column, cy = glyph.Y + row;
-                    for (var py = (int)Math.Ceiling(cy * sy); py < Math.Min(height, (int)Math.Ceiling((cy + 1) * sy)); py++)
-                    {
-                        for (var px = (int)Math.Ceiling(cx * sx); px < Math.Min(width, (int)Math.Ceiling((cx + 1) * sx)); px++)
-                        {
-                            missing += layer[py * width + px] == 0 ? 1 : 0;
-                        }
-                    }
-                }
-            }
-        }
-        Assert.Equal(0, missing);
-
-        // and the stretched picture, as a graphics card stretches it by the window pixels' centres, shows the letters only where the
-        // layer is over it: the layer draws the HD letter in the text's colour, the paper elsewhere
-        var leaks = 0;
-        for (var py = 0; py < height; py++)
-        {
-            for (var px = 0; px < width; px++)
-            {
-                int cx = Math.Min(319, (int)((px + 0.5) / sx)), cy = Math.Min(199, (int)((py + 0.5) / sy));
-                if (layer[py * width + px] == 0 && frame[cy * 320 + cx] == (0xFF000000u | palette[InkColour]))
-                {
-                    leaks++;
-                }
-            }
-        }
-        Assert.Equal(0, leaks);
+        // the layer holds only the letters: each of its pixels has the text's colour, and the stretched picture shows the letters
+        // nowhere else (the 1x ink is all taken out of it)
+        Assert.All(layer.Where(c => c != 0), c => Assert.Equal(palette[InkColour], c & 0xFFFFFFu));
     }
 
     [Fact]
@@ -288,7 +257,7 @@ public sealed class HdFontsTests
     }
 
     [Fact]
-    public void TheLettersTakeTheirColourFromThePaletteAsItIsAndTheBackgroundFromThePicture()
+    public void TheLettersTakeTheirColourFromThePaletteAsItIsAndTheErasuresTheirUnderPixels()
     {
         using var fonts = new HdFontSet();
         var (pixels, palette, glyphs) = Frame();
@@ -296,14 +265,15 @@ public sealed class HdFontsTests
         var text = Layer(fonts);
         Assert.True(text.Compose(pixels, palette, glyphs, 960, 720, layer));
         Assert.Contains(layer, c => c == (0xFF000000u | palette[InkColour]));
-        Assert.All(layer.Where(c => c != 0), c => Assert.Equal(0xFFu, c >> 24));
+        Assert.All(layer.Where(c => c != 0), c => Assert.Equal(palette[InkColour], c & 0xFFFFFFu));
+        Assert.Contains(layer, c => c != 0 && c >> 24 != 0xFF);
         Assert.All(text.Erasures, e => Assert.Equal(0xFF000000u | palette[Paper], e.Colour));
 
         // a fade changes the palette: the same letters, drawn in the new colour
         palette[InkColour] = 0x706030;
         palette[Paper] = 0x101820;
         Assert.True(text.Compose(pixels, palette, glyphs, 960, 720, layer));
-        Assert.DoesNotContain(layer, c => c == 0xFFE0E060u);
+        Assert.DoesNotContain(layer, c => c != 0 && (c & 0xFFFFFFu) == 0xE0E060u);
         Assert.Contains(layer, c => c == 0xFF706030u);
         Assert.All(text.Erasures, e => Assert.Equal(0xFF101820u, e.Colour));
     }
@@ -331,33 +301,117 @@ public sealed class HdFontsTests
     }
 
     [Fact]
-    public void ABackgroundIsTakenAlongTheLettersRowBeforeTheRowsAboveAndBelow()
+    public void TheErasuresPutBackThePixelsRecordedUnderTheInkAndNoGuessedBackground()
     {
-        // a highlighted line (yellow) ends just above a letter's top stroke, which has black to its sides: the cells of the stroke take
-        // the black of their row, not the yellow of the row above (small yellow marks showed under the highlighted line's letters)
+        // a letter over a varied picture: each ink pixel is erased to its own recorded under pixel, not to a colour taken from its neighbours
         using var fonts = new HdFontSet();
         var (pixels, palette, _) = Frame(font: 1, words: true);
-        palette[3] = 0xFFFF55;
-        // a T: a bar of five pixels and a stem
-        ushort[] ink = [0xF800, 0x2000, 0x2000];
-        var glyph = new HdGlyph(1, (byte)'T', 50, 50, InkColour, false, 0, 6, 5, ink, 1);
-        Array.Fill(pixels, (byte)Paper);
-        Array.Fill(pixels, (byte)3, 0, 50 * 320);
-        for (var row = 0; row < ink.Length; row++)
+        for (var i = 0; i < 256; i++)
         {
-            for (var column = 0; column < 5; column++)
-            {
-                if ((ink[row] << column & 0x8000) != 0)
-                {
-                    pixels[(50 + row) * 320 + 50 + column] = InkColour;
-                }
-            }
+            palette[i] = (uint)(i * 0x010203 & 0xFFFFFF);
         }
+        // a T: a bar of five pixels and a stem; 7 ink pixels
+        ushort[] ink = [0xF800, 0x2000, 0x2000];
+        byte[] under = [10, 20, 30, 40, 50, 60, 70];
+        var glyph = new HdGlyph(1, (byte)'T', 50, 50, InkColour, false, 0, 6, 5, ink, 1, Under: under);
         var text = Layer(fonts);
         Assert.True(text.Compose(pixels, palette, [glyph], 960, 720, new uint[960 * 720]));
-        var top = Enumerable.Range(0, 5).Select(column => glyph.Y * 320 + glyph.X + column).ToArray();
-        Assert.All(text.Erasures.Where(e => top.Contains(e.At)), e => Assert.Equal(0xFF000000u | palette[Paper], e.Colour));
-        Assert.Equal(top.Length, text.Erasures.Count(e => top.Contains(e.At)));
+        var cells = new[] { (0, 0), (0, 1), (0, 2), (0, 3), (0, 4), (1, 2), (2, 2) };
+        var expected = cells.Select((c, i) => (At: (50 + c.Item1) * 320 + 50 + c.Item2, Colour: 0xFF000000u | palette[under[i]])).ToArray();
+        Assert.Equal(expected.OrderBy(e => e.At), text.Erasures.OrderBy(e => e.At));
+    }
+
+    [Fact]
+    public void TheLayerIsClearOutsideTheLettersCoverageOverAVariedPicture()
+    {
+        using var fonts = new HdFontSet();
+        var (pixels, palette, glyphs) = Frame();
+        var rng = new Random(5);
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            if (pixels[i] != InkColour)
+            {
+                pixels[i] = (byte)(10 + rng.Next(20));
+            }
+        }
+        var (width, height) = (960, 720);
+        var layer = new uint[width * height];
+        var one = new[] { glyphs[0] };
+        Assert.True(Layer(fonts).Compose(pixels, palette, one, width, height, layer));
+        // nothing but the letter: the pixels beside it and the gap between its stems are clear, whatever the picture is
+        var nonzero = layer.Count(c => c != 0);
+        Assert.InRange(nonzero, 1, 5 * 4 * 6 * 4);
+        Assert.All(layer.Where(c => c != 0), c => Assert.Equal(palette[InkColour], c & 0xFFFFFFu));
+        double sx = width / 320.0, sy = height / 200.0;
+        var cell = (X: (int)(one[0].X * sx), Y: (int)(one[0].Y * sy));
+        Assert.Equal(0u, layer[(cell.Y + 3) * width + cell.X + (int)(2.5 * sx)]);
+        Assert.Equal(0u, layer[(cell.Y + 3) * width + cell.X - 1]);
+    }
+
+    [Fact]
+    public void TwoLabelsOfDifferentCallsWithSpacesBetweenAreNotJoinedButTheyAreWithinOneCall()
+    {
+        using var fonts = new HdFontSet();
+        var pixels = new byte[320 * 200];
+        Array.Fill(pixels, (byte)Paper);
+        var palette = new uint[256];
+        palette[Paper] = 0x203040;
+        palette[InkColour] = 0xE0E060;
+        HdGlyph Letter(int x, int word, int call) => new(1, (byte)'H', x, 20, InkColour, false, 0, 6, 5, CapitalH, word, call, Under(CapitalH, Paper));
+        var (width, height) = (1280, 960);
+        double sx = width / 320.0;
+        int Second(HdGlyph[] glyphs)
+        {
+            var layer = new uint[width * height];
+            Assert.True(Layer(fonts).Compose(pixels, palette, glyphs, width, height, layer));
+            return InkedColumns(layer, width, height).Where(x => x >= 28 * sx).Min();
+        }
+        // "HH" and a second "HH" two spaces on (14 columns): of one call they close up on the TrueType space, of two they keep their places
+        var one = Second([Letter(10, 1, 1), Letter(16, 1, 1), Letter(36, 2, 1), Letter(42, 2, 1)]);
+        var two = Second([Letter(10, 1, 1), Letter(16, 1, 1), Letter(36, 2, 2), Letter(42, 2, 2)]);
+        Assert.InRange(two, 36 * sx - 2, 36 * sx + 3);
+        Assert.True(one < two - 8, $"joined {one}, apart {two}");
+    }
+
+    [Fact]
+    public void WordsThatTouchAreJoinedWhateverCallsDrewThem()
+    {
+        using var fonts = new HdFontSet();
+        var pixels = new byte[320 * 200];
+        Array.Fill(pixels, (byte)Paper);
+        var palette = new uint[256];
+        palette[Paper] = 0x203040;
+        palette[InkColour] = 0xE0E060;
+        HdGlyph Letter(int x, int word, int call) => new(1, (byte)'H', x, 20, InkColour, false, 0, 6, 5, CapitalH, word, call, Under(CapitalH, Paper));
+        var (width, height) = (1280, 960);
+        var layer = new uint[width * height];
+        // two pieces of a string printed in two calls, the second beginning where the first ends; the text is narrowed to the bitmap's width as one run
+        Assert.True(Layer(fonts).Compose(pixels, palette, [Letter(10, 1, 1), Letter(16, 1, 1), Letter(22, 2, 2), Letter(28, 2, 2)], width, height, layer));
+        var inked = InkedColumns(layer, width, height);
+        double sx = width / 320.0;
+        Assert.True(inked.Max() <= (28 + 5) * sx + 1);
+        // the gap between the two pieces is the font's own advance: no hole of a space's width
+        var gaps = inked.Zip(inked.Skip(1), (a, b) => b - a).Max();
+        Assert.True(gaps < 6 * sx, $"a gap of {gaps} columns");
+    }
+
+    [Fact]
+    public void TheLettersAreJoinedInTheOrderOfTheLineWhateverTheOrderOfTheList()
+    {
+        using var fonts = new HdFontSet();
+        var pixels = new byte[320 * 200];
+        Array.Fill(pixels, (byte)Paper);
+        var palette = new uint[256];
+        palette[Paper] = 0x203040;
+        palette[InkColour] = 0xE0E060;
+        HdGlyph Letter(int x, int word) => new(1, (byte)'H', x, 20, InkColour, false, 0, 6, 5, CapitalH, word, 1, Under(CapitalH, Paper));
+        var (width, height) = (1280, 960);
+        var inOrder = new uint[width * height];
+        var outOfOrder = new uint[width * height];
+        Assert.True(Layer(fonts).Compose(pixels, palette, [Letter(10, 1), Letter(16, 1), Letter(22, 1)], width, height, inOrder));
+        // the last letter first, as when a field's last character was drawn again: the same layer
+        Assert.True(Layer(fonts).Compose(pixels, palette, [Letter(22, 1), Letter(10, 1), Letter(16, 1)], width, height, outOfOrder));
+        Assert.Equal(inOrder, outOfOrder);
     }
 
     [Fact]
@@ -371,7 +425,7 @@ public sealed class HdFontsTests
         var layer = new uint[width * height];
         Assert.True(Layer(fonts).Compose(pixels, palette, word, width, height, layer));
         // the letters' ink in the layer (the colour of the text) spans no more than the bitmap word's columns, and begins where it begins
-        var inked = Enumerable.Range(0, layer.Length).Where(i => layer[i] == (0xFF000000u | palette[InkColour])).ToArray();
+        var inked = Enumerable.Range(0, layer.Length).Where(i => layer[i] >> 24 >= 0x80).ToArray();
         var (left, right) = (inked.Min(i => i % width), inked.Max(i => i % width));
         double sx = width / 320.0;
         Assert.InRange(left, word[0].X * sx - 1, word[0].X * sx + 2);
@@ -390,13 +444,13 @@ public sealed class HdFontsTests
         var palette = new uint[256];
         palette[Paper] = 0x203040;
         palette[InkColour] = 0xE0E060;
-        HdGlyph Letter(int x, int word) => new(1, (byte)'H', x, 20, InkColour, false, 0, 6, 5, CapitalH, word);
+        HdGlyph Letter(int x, int word) => new(1, (byte)'H', x, 20, InkColour, false, 0, 6, 5, CapitalH, word, 1, Under(CapitalH, Paper));
         // "HH HH   HH" in font 1, whose space moves the pen 7 columns: one space, then three
         HdGlyph[] glyphs = [Letter(10, 1), Letter(16, 1), Letter(29, 2), Letter(35, 2), Letter(62, 3), Letter(68, 3)];
         var (width, height) = (1280, 960);
         var layer = new uint[width * height];
         Assert.True(Layer(fonts).Compose(pixels, palette, glyphs, width, height, layer));
-        var inked = Enumerable.Range(0, width).Where(x => Enumerable.Range(0, height).Any(y => layer[y * width + x] == (0xFF000000u | palette[InkColour]))).ToArray();
+        var inked = InkedColumns(layer, width, height);
         double sx = width / 320.0;
         // the second word follows the first at the TrueType font's space, well left of where the bitmap word ends
         Assert.True(inked.Where(x => x < 55 * sx).Max() < (35 + 5) * sx - 8, "the second word was not drawn closer to the first");

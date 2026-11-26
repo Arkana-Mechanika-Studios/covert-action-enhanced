@@ -47,6 +47,81 @@ internal sealed class HdGlyphRecords
         return _ink[key] = (ink, width);
     }
 
+    /// <summary>
+    /// The picture under the ink pixels of a letter about to be drawn at a place of a page, one palette index for each ink pixel in
+    /// the order of the ink's bits. A pixel that is an ink pixel of a letter noted already (the game drawing a text over itself) has that
+    /// letter's own value, so that taking the 1x ink out never brings back an older letter; an opaque letter has its background
+    /// under all its ink, as its cell is filled before it.
+    /// </summary>
+    public byte[] UnderOf(byte[] page, int x, int y, ushort[] ink, int width, bool opaque, byte background)
+    {
+        var count = 0;
+        foreach (var bits in ink)
+        {
+            count += System.Numerics.BitOperations.PopCount(bits);
+        }
+        var under = new byte[count];
+        if (opaque)
+        {
+            Array.Fill(under, background);
+            return under;
+        }
+        // the noted letters that the new one's box meets, the newest first
+        var near = new List<HdGlyph>();
+        if (_pages.TryGetValue(page, out var list))
+        {
+            for (var i = list.Count - 1; i >= 0; i--)
+            {
+                var old = list[i];
+                if (old.Under is not null && old.X < x + width && x < old.X + old.Width && old.Y < y + ink.Length && y < old.Y + old.Ink.Length)
+                {
+                    near.Add(old);
+                }
+            }
+        }
+        var n = 0;
+        for (var row = 0; row < ink.Length; row++)
+        {
+            var bits = ink[row];
+            for (var column = 0; bits != 0 && column < width; column++, bits <<= 1)
+            {
+                if ((bits & 0x8000) == 0)
+                {
+                    continue;
+                }
+                int px = x + column, py = y + row;
+                var found = (uint)px < Width && (uint)py < Height ? page[py * Width + px] : (byte)0;
+                foreach (var old in near)
+                {
+                    if (old.Foreground == found && UnderAt(old, px, py) is { } kept)
+                    {
+                        found = kept;
+                        break;
+                    }
+                }
+                under[n++] = found;
+            }
+        }
+        return under;
+    }
+
+    /// <summary>The value a noted letter kept for a pixel of the screen, or null when the pixel is not one of its ink pixels.</summary>
+    private static byte? UnderAt(HdGlyph g, int px, int py)
+    {
+        int column = px - g.X, row = py - g.Y;
+        if ((uint)column >= (uint)g.Width || (uint)row >= (uint)g.Ink.Length || (g.Ink[row] >> (15 - column) & 1) == 0 || g.Under is null)
+        {
+            return null;
+        }
+        var index = 0;
+        for (var r = 0; r < row; r++)
+        {
+            index += System.Numerics.BitOperations.PopCount(g.Ink[r]);
+        }
+        index += System.Numerics.BitOperations.PopCount((uint)g.Ink[row] >> (16 - column));
+        return index < g.Under.Length ? g.Under[index] : null;
+    }
+
     /// <summary>Notes a letter drawn into a page. A letter drawn again in the same place and colour replaces its record, and an opaque cell replaces the letters it covers.</summary>
     public void Add(byte[] page, HdGlyph glyph)
     {
@@ -127,7 +202,11 @@ internal sealed class HdGlyphRecords
         list.RemoveAll(g => InSpans(g, firstRow, lastRow, left, right));
     }
 
-    /// <summary>A rectangle of a page has a colour replaced by another: the letters inside it of that colour take the new one.</summary>
+    /// <summary>
+    /// A rectangle of a page has a colour replaced by another: the letters inside it of that colour take the new one, and the pixels
+    /// under any letter's ink that lie in the rectangle and have the old colour take it too (a menu's highlight bar is painted behind
+    /// its text this way: what is under the letters is the bar's colour now).
+    /// </summary>
     public void Recolor(byte[] page, int x, int y, int width, int height, byte from, byte to)
     {
         if (!_pages.TryGetValue(page, out var list))
@@ -137,10 +216,33 @@ internal sealed class HdGlyphRecords
         for (var i = 0; i < list.Count; i++)
         {
             var g = list[i];
-            if (g.Foreground == from && x <= g.X && g.X + g.Width <= x + width && y <= g.Y && g.Y + g.Ink.Length <= y + height)
+            var inside = x <= g.X && g.X + g.Width <= x + width && y <= g.Y && g.Y + g.Ink.Length <= y + height;
+            if (g.Foreground == from && inside)
             {
-                list[i] = g with { Foreground = to };
+                g = g with { Foreground = to };
             }
+            if (g.Under is { } under && Array.IndexOf(under, from) >= 0 && x < g.X + g.Width && g.X < x + width && y < g.Y + g.Ink.Length && g.Y < y + height)
+            {
+                var changed = (byte[])under.Clone();
+                var n = 0;
+                for (var row = 0; row < g.Ink.Length; row++)
+                {
+                    var bits = g.Ink[row];
+                    for (var column = 0; bits != 0 && column < g.Width; column++, bits <<= 1)
+                    {
+                        if ((bits & 0x8000) != 0)
+                        {
+                            if (changed[n] == from && x <= g.X + column && g.X + column < x + width && y <= g.Y + row && g.Y + row < y + height)
+                            {
+                                changed[n] = to;
+                            }
+                            n++;
+                        }
+                    }
+                }
+                g = g with { Under = changed };
+            }
+            list[i] = g;
         }
     }
 
@@ -182,11 +284,13 @@ internal sealed class HdGlyphRecords
         {
             return;
         }
-        // the letters that follow each other on one line in one font and colour are a word; a word with a letter that is not on the screen is not shown at all
+        // the letters that follow each other on one line in one font and colour are a word; a word with a letter that is not on the screen is not shown at all.
+        // They are taken in the order of the line (font, row, column), not of the list: a letter drawn again goes to the end of the list, and must still join its word
+        var order = Enumerable.Range(0, list.Count).OrderBy(i => list[i].Font).ThenBy(i => list[i].Y).ThenBy(i => list[i].X).ToArray();
         var open = new Dictionary<(int Font, int Y, byte Colour, int Next), int>();
         var word = new int[list.Count];
         var intact = new List<bool>();
-        for (var i = 0; i < list.Count; i++)
+        foreach (var i in order)
         {
             var g = list[i];
             if (open.Remove((g.Font, g.Y, g.Foreground, g.X), out var found))
@@ -201,7 +305,7 @@ internal sealed class HdGlyphRecords
             open[(g.Font, g.Y, g.Foreground, g.X + g.Advance)] = word[i];
             intact[word[i]] &= IsOn(page, g);
         }
-        for (var i = 0; i < list.Count; i++)
+        foreach (var i in order)
         {
             if (intact[word[i]])
             {

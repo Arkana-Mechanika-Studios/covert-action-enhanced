@@ -62,6 +62,7 @@ public sealed class McgaGraphicsDriver : IGraphicsDriver
     /// <summary>The letters drawn into each page, for the player's option of HD fonts; null while it is off, and nothing is recorded then.</summary>
     private HdGlyphRecords? _glyphs;
     private readonly List<HdGlyph> _shown = [];
+    private int _drawCalls;
 
     /// <summary>
     /// The player's option display.hdFonts (D-690): the driver notes the letters it draws (<see cref="DrawString"/>) and follows them
@@ -936,6 +937,7 @@ public sealed class McgaGraphicsDriver : IGraphicsDriver
         var column = x;
         // D-690: the letters are noted only whole (a text clipped at the window's top or bottom keeps its 1x letters)
         var noting = _glyphs is not null && rows.First == 0 && rows.Count == cellRows;
+        var call = ++_drawCalls;
         var penX = (short)(x + port.XBgn);
         var penY = (short)(rows.Top + port.YBgn);
         for (var i = 0; i < text.Length; i++)
@@ -951,11 +953,13 @@ public sealed class McgaGraphicsDriver : IGraphicsDriver
             // column; it makes no difference to the picture, since the padding has no pixels
             var isLast = i == text.Length - 1;
             var columns = opaque || isLast ? advance : (byte)(advance - face.PaddingColumns);
+            var (ink, width) = noting ? _glyphs!.InkOf(port.FontNr, code, face, advance) : default;
+            // D-690: what the page shows under the letter's ink, read before the letter is drawn
+            var under = noting ? _glyphs!.UnderOf(page, penX, penY, ink, width, opaque, background) : null;
             DrawGlyph(page, at, face, code, rows.First, rows.Count, columns, foreground, opaque ? background : null);
             if (noting)
             {
-                var (ink, width) = _glyphs!.InkOf(port.FontNr, code, face, advance);
-                _glyphs.Add(page, new HdGlyph(port.FontNr, code, penX, penY, foreground, opaque, background, advance, width, ink));
+                _glyphs!.Add(page, new HdGlyph(port.FontNr, code, penX, penY, foreground, opaque, background, advance, width, ink, Call: call, Under: under));
             }
             at += advance;
             column += advance;

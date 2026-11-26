@@ -91,6 +91,120 @@ public sealed class HdGlyphRecordTests
         Assert.True(driver.HdGlyphs().IsEmpty);
     }
 
+    // ---- what is under the letters ----
+
+    private static void Pattern(McgaGraphicsDriver driver, int page = 0)
+    {
+        for (var i = 0; i < driver.Pages[page].Length; i++)
+        {
+            driver.Pages[page][i] = (byte)(20 + i % 11);
+        }
+    }
+
+    private static byte[] Underneath(byte[] before, HdGlyph glyph)
+    {
+        var under = new List<byte>();
+        for (var row = 0; row < glyph.Ink.Length; row++)
+        {
+            for (var column = 0; column < glyph.Width; column++)
+            {
+                if ((glyph.Ink[row] << column & 0x8000) != 0)
+                {
+                    under.Add(before[(glyph.Y + row) * McgaGraphicsDriver.Width + glyph.X + column]);
+                }
+            }
+        }
+        return [.. under];
+    }
+
+    [Fact]
+    public void EachLetterKeepsThePicturesPixelsUnderItsInk()
+    {
+        var driver = Driver();
+        Pattern(driver);
+        var before = (byte[])driver.Pages[0].Clone();
+        driver.DrawString(Port(), 5, 6, "AB");
+        var shown = driver.HdGlyphs().ToArray();
+        Assert.Equal(2, shown.Length);
+        Assert.All(shown, g => Assert.Equal(Underneath(before, g), g.Under));
+    }
+
+    [Fact]
+    public void AnOpaqueLetterHasItsBackgroundUnderItsInk()
+    {
+        var driver = Driver();
+        Pattern(driver);
+        var port = Port();
+        port.DrawMode = 1;
+        driver.DrawString(port, 5, 6, "B");
+        Assert.All(driver.HdGlyphs()[0].Under!, u => Assert.Equal(1, u));
+    }
+
+    [Fact]
+    public void ALetterDrawnOverAnotherLettersInkTakesTheOlderLettersUnderPixels()
+    {
+        var driver = Driver();
+        Pattern(driver);
+        var before = (byte[])driver.Pages[0].Clone();
+        // the same label twice: the second time the pixels under the ink are the first label's, which the record did not keep
+        driver.DrawString(Port(), 5, 6, "AB");
+        driver.DrawString(Port(), 5, 6, "AB");
+        // and a letter that only partly lies over a letter: 'B' one pixel to the right of the 'A' of an earlier text
+        driver.DrawString(Port(), 40, 30, "A");
+        driver.DrawString(Port(), 41, 30, "B");
+        var shown = driver.HdGlyphs().ToArray();
+        Assert.Equal(4, shown.Length);
+        Assert.All(shown, g => Assert.Equal(Underneath(before, g), g.Under));
+    }
+
+    [Fact]
+    public void TheUnderPixelsGoWithALetterThatIsCopied()
+    {
+        var driver = Driver();
+        Pattern(driver, 1);
+        var before = (byte[])driver.Pages[1].Clone();
+        driver.DrawString(Port(page: 1), 5, 6, "AB");
+        driver.CopyRect(Port(page: 1), 0, 0, 40, 20, Port(page: 0), 30, 50);
+        // the copied letter's under pixels are those of the page it was drawn on, not of the place it was copied to
+        var glyph = driver.HdGlyphs()[0];
+        Assert.Equal(Underneath(before, glyph with { X = glyph.X - 25, Y = glyph.Y - 44 }), glyph.Under);
+    }
+
+    [Fact]
+    public void RecolouringTheBackgroundOfALetterChangesTheUnderPixelsToo()
+    {
+        var driver = Driver();
+        driver.DrawString(Port(), 5, 6, "AB");
+        // a highlight bar painted behind the text: the colour under the ink (0) becomes 3 everywhere in the rectangle
+        driver.RecolorRect(Port(), 0, 0, 40, 20, 0, 3);
+        Assert.All(driver.HdGlyphs().ToArray(), g => Assert.All(g.Under!, u => Assert.Equal(3, u)));
+    }
+
+    [Fact]
+    public void EachCallHasItsOwnNumberAndTheLettersOfOneCallShareIt()
+    {
+        var driver = Driver();
+        driver.DrawString(Port(), 5, 6, "AB");
+        driver.DrawString(Port(), 30, 6, "AB");
+        var calls = driver.HdGlyphs().ToArray().Select(g => g.Call).ToArray();
+        Assert.Equal(calls[0], calls[1]);
+        Assert.Equal(calls[2], calls[3]);
+        Assert.NotEqual(calls[0], calls[2]);
+    }
+
+    [Fact]
+    public void ALetterDrawnAgainStillJoinsTheWordItIsIn()
+    {
+        var driver = Driver();
+        driver.DrawString(Port(), 5, 6, "AB");
+        // the first letter of the line is drawn again (a field redrawn in part): its record moves to the end of the list
+        driver.DrawString(Port(), 5, 6, "A");
+        var shown = driver.HdGlyphs().ToArray();
+        Assert.Equal(2, shown.Length);
+        Assert.Equal(shown[0].Word, shown[1].Word);
+        Assert.Equal([5, 8], shown.Select(g => g.X));
+    }
+
     // ---- what is forwarded ----
 
     [Fact]

@@ -5,13 +5,12 @@ namespace CovertAction.Host.Sdl;
 /// <summary>
 /// The text of a frame at the window's resolution (the player's option display.hdFonts, D-690): the letters the graphics
 /// driver says the picture shows (<see cref="HdGlyph"/>) drawn again from TrueType fonts as one picture of the size the 320x200
-/// picture has in the window, to be shown over it. Each output pixel of a letter's cells takes its colour from the letter (the
-/// palette as it is now, so a fade fades the text too) blended by the font's coverage over the background of its cell, which is
-/// the nearest pixel of the row that is not a letter's. The letters' own 1x pixels are also taken out of the 320x200 picture
-/// (<see cref="Erasures"/>: each gets the background the layer gives its cell), so that no window pixel the layer leaves clear can
-/// show one: a graphics card stretches the picture by each window pixel's centre, the layer's cells are cut by their edges, and
-/// the picture filters spread a pixel into its neighbours; at sizes that are not whole multiples of 320x200, or with a filter,
-/// thin ticks of the 1x letters would show at the HD letters' edges.
+/// picture has in the window, to be shown over it. The layer holds only the letters: each output pixel has the letter's colour (the
+/// palette as it is now, so a fade fades the text too) with the font's coverage as its alpha, and is clear elsewhere; where two
+/// letters overlap the larger alpha stays. The letters' own 1x pixels are taken out of the 320x200 picture
+/// (<see cref="Erasures"/>: each gets the colour the driver recorded under it, <see cref="HdGlyph.Under"/>, the true picture), so
+/// that what shows around and between the letters is the real picture and no tick of a 1x letter can show at the HD letters' edges
+/// (a graphics card stretches the picture by each window pixel's centre, and the picture filters spread a pixel into its neighbours).
 /// </summary>
 /// <remarks>
 /// Not in the original: display only; it reads the picture and never changes the game's. Adapted from the Darklands
@@ -23,15 +22,12 @@ internal sealed class HdTextLayer
     private const int Height = PictureLayout.ScreenHeight;
 
     private readonly Func<int, HdTtf?> _fonts;
-    private readonly bool[] _ink = new bool[Width * Height];
-    private readonly uint[] _paper = new uint[Width * Height];
-    private readonly bool[] _paperKnown = new bool[Width * Height];
 
     /// <summary>Takes the game's font number to the TrueType font that draws it, or null when none does.</summary>
     /// <param name="fonts">The fonts.</param>
     public HdTextLayer(Func<int, HdTtf?> fonts) => _fonts = fonts;
 
-    /// <summary>The pixels of the 320x200 picture to put in the background the layer gives them: the picture's index and the colour (0xAARRGGBB).</summary>
+    /// <summary>The pixels of the 320x200 picture to put back to what was under the 1x letters: the picture's index and the colour (0xFFRRGGBB).</summary>
     public List<(int At, uint Colour)> Erasures { get; } = [];
 
     /// <summary>
@@ -48,13 +44,13 @@ internal sealed class HdTextLayer
     public bool Compose(ReadOnlySpan<byte> pixels, ReadOnlySpan<uint> palette, ReadOnlySpan<HdGlyph> glyphs, int width, int height, uint[] layer)
     {
         Erasures.Clear();
-        Array.Clear(_ink);
-        Array.Clear(_paperKnown);
         // the letters that follow each other on a line (of one word as the driver says, one font) are a word; a font of one width has each letter alone
         var words = new List<(List<HdGlyph> Letters, HdTtf Font)>();
         var open = new Dictionary<(int Font, int Word, int Y, int Next), int>();
         var unusable = new HashSet<int>();
-        foreach (var glyph in glyphs)
+        // in the order of the line (font, row, column), not of the list the driver keeps, so that a letter drawn again still joins its word
+        var ordered = glyphs.ToArray().OrderBy(g => g.Font).ThenBy(g => g.Y).ThenBy(g => g.X).ToArray();
+        foreach (var glyph in ordered)
         {
             var font = _fonts(glyph.Font);
             int index;
@@ -72,16 +68,6 @@ internal sealed class HdTextLayer
             }
         }
         var drawn = words.Where((w, i) => !unusable.Contains(i)).ToList();
-        foreach (var (letters, _) in drawn)
-        {
-            foreach (var glyph in letters)
-            {
-                foreach (var at in InkCells(glyph))
-                {
-                    _ink[at] = true;
-                }
-            }
-        }
         if (drawn.Count == 0 || width <= 0 || height <= 0)
         {
             return false;
@@ -92,10 +78,18 @@ internal sealed class HdTextLayer
         {
             foreach (var (glyph, raster) in Place(letters, spaces, font, sx, sy))
             {
-                Draw(pixels, palette, glyph, raster, width, height, sx, sy, layer);
-                foreach (var at in InkCells(glyph))
+                Draw(palette, glyph, raster, width, height, sx, sy, layer);
+                if (glyph.Under is { } under)
                 {
-                    Erasures.Add((at, Paper(pixels, palette, at % Width, at / Width)));
+                    var n = 0;
+                    foreach (var at in InkCells(glyph))
+                    {
+                        if (n < under.Length)
+                        {
+                            Erasures.Add((at, 0xFF000000u | palette[under[n]]));
+                        }
+                        n++;
+                    }
                 }
             }
         }
@@ -147,9 +141,11 @@ internal sealed class HdTextLayer
     }
 
     /// <summary>
-    /// The words joined into runs: the words of one line, font and colour that are one or two of the bitmap font's spaces apart are one
-    /// run, laid out with the TrueType font's own spaces (<c>Spaces</c>: for each letter, the spaces before it); a wider gap, as a
-    /// column the game lines up with spaces, starts a new run where the bitmap word starts. A font of one width keeps each letter alone.
+    /// The words joined into runs: the words of one line, font and colour that are one or two of the bitmap font's spaces apart and were
+    /// drawn by one call (<see cref="HdGlyph.Call"/>) are one run, laid out with the TrueType font's own spaces (<c>Spaces</c>: for each
+    /// letter, the spaces before it); words that touch are one run whichever calls drew them (a string printed in pieces), but words of
+    /// different calls with a space between them never are (two labels). A wider gap, as a column the game lines up with spaces, starts a
+    /// new run where the bitmap word starts. A font of one width keeps each letter alone.
     /// </summary>
     private static List<(List<HdGlyph> Letters, List<int> Spaces, HdTtf Font)> Runs(List<(List<HdGlyph> Letters, HdTtf Font)> words)
     {
@@ -157,16 +153,19 @@ internal sealed class HdTextLayer
         foreach (var (letters, font) in words.OrderBy(w => w.Letters[0].Font).ThenBy(w => w.Letters[0].Y).ThenBy(w => w.Letters[0].X))
         {
             var spaces = 0;
+            var joined = false;
             if (!font.PerCell && font.SpaceColumns > 0 && runs.Count > 0 && runs[^1].Font == font)
             {
                 var last = runs[^1].Letters[^1];
                 var gap = letters[0].X - (last.X + last.Advance);
-                if (letters[0].Y == last.Y && letters[0].Foreground == last.Foreground && gap > 0 && gap % font.SpaceColumns == 0 && gap / font.SpaceColumns <= 2)
+                if (letters[0].Y == last.Y && letters[0].Foreground == last.Foreground && gap >= 0 && gap % font.SpaceColumns == 0)
                 {
-                    spaces = gap / font.SpaceColumns;
+                    var apart = gap / font.SpaceColumns;
+                    joined = apart == 0 || (apart <= 2 && letters[0].Call == last.Call);
+                    spaces = joined ? apart : 0;
                 }
             }
-            if (spaces == 0)
+            if (!joined)
             {
                 runs.Add(([], [], font));
             }
@@ -195,110 +194,33 @@ internal sealed class HdTextLayer
         }
     }
 
-    private static bool IsInkOf(HdGlyph glyph, int x, int y)
+    private static void Draw(ReadOnlySpan<uint> palette, HdGlyph glyph, HdRaster raster, int width, int height, double sx, double sy, uint[] layer)
     {
-        int column = x - glyph.X, row = y - glyph.Y;
-        return (uint)column < (uint)glyph.Width && (uint)row < (uint)glyph.Ink.Length && (glyph.Ink[row] >> (15 - column) & 1) != 0;
-    }
-
-    private static uint Colour(ReadOnlySpan<byte> pixels, ReadOnlySpan<uint> palette, int at) => 0xFF000000u | palette[pixels[at]];
-
-    private void Draw(ReadOnlySpan<byte> pixels, ReadOnlySpan<uint> palette, HdGlyph glyph, HdRaster raster, int width, int height, double sx, double sy, uint[] layer)
-    {
-        var ink = 0xFF000000u | palette[glyph.Foreground];
+        var rgb = palette[glyph.Foreground] & 0xFFFFFFu;
         int ox = (int)Math.Floor(glyph.X * sx), oy = (int)Math.Floor(glyph.Y * sy);
-        // the output pixels of the letter's own cells and of its raster's box
-        int x0 = ox + raster.Left, y0 = oy + raster.Top, x1 = x0 + raster.Width, y1 = y0 + raster.Height;
-        x0 = Math.Min(x0, ox);
-        y0 = Math.Min(y0, oy);
-        x1 = Math.Max(x1, (int)Math.Ceiling((glyph.X + glyph.Width) * sx));
-        y1 = Math.Max(y1, (int)Math.Ceiling((glyph.Y + glyph.Ink.Length) * sy));
-        for (var py = Math.Max(0, y0); py < Math.Min(height, y1); py++)
+        int x0 = ox + raster.Left, y0 = oy + raster.Top;
+        for (var ry = 0; ry < raster.Height; ry++)
         {
-            for (var px = Math.Max(0, x0); px < Math.Min(width, x1); px++)
+            int py = y0 + ry;
+            if ((uint)py >= (uint)height)
             {
-                int cx = (int)(px / sx), cy = (int)(py / sy);
-                if ((uint)cx >= Width || (uint)cy >= Height)
+                continue;
+            }
+            for (var rx = 0; rx < raster.Width; rx++)
+            {
+                int px = x0 + rx;
+                uint cover = raster.Coverage[ry * raster.Width + rx];
+                if (cover == 0 || (uint)px >= (uint)width)
                 {
                     continue;
                 }
-                int rx = px - ox - raster.Left, ry = py - oy - raster.Top;
-                var cover = (uint)rx < (uint)raster.Width && (uint)ry < (uint)raster.Height ? raster.Coverage[ry * raster.Width + rx] : 0;
-                var mine = IsInkOf(glyph, cx, cy);
-                if (cover == 0 && !mine)
-                {
-                    continue;
-                }
-                var paper = Paper(pixels, palette, cx, cy);
+                // where two letters meet the larger alpha stays
                 ref var target = ref layer[py * width + px];
-                // over what is drawn already (a neighbour's box) the ink is blended with that, not with the paper
-                var under = target == 0 ? paper : target;
-                var colour = cover == 0 ? paper : Blend(ink, under, cover);
-                // where two letters' boxes meet, the more inked pixel stays
-                if (target == 0 || cover > 0)
+                if (cover > target >> 24)
                 {
-                    target = colour;
+                    target = cover << 24 | rgb;
                 }
             }
         }
-    }
-
-    /// <summary>
-    /// The background at a game pixel: the pixel itself when it is not a letter's, else the nearest such pixel of its row (then of its
-    /// column), up to 15 away. A pixel an odd step away is of a dither's other phase: the next one along, of the pixel's own phase, is
-    /// taken when it is of a near colour, so a dithered background keeps its pattern instead of a flat patch beside the letters.
-    /// </summary>
-    private uint Paper(ReadOnlySpan<byte> pixels, ReadOnlySpan<uint> palette, int cx, int cy)
-    {
-        var at = cy * Width + cx;
-        if (_paperKnown[at])
-        {
-            return _paper[at];
-        }
-        var found = 0xFF000000u;
-        if (!_ink[at])
-        {
-            found = Colour(pixels, palette, at);
-        }
-        else
-        {
-            // along the row first, as far as 15 pixels each way, and only then up and down: a stroke of a letter at the edge of a
-            // highlighted line has the line's own background to its sides, not the colour of the row above or below
-            found = Look(pixels, palette, cx, cy, [(-1, 0), (1, 0)]) ?? Look(pixels, palette, cx, cy, [(0, -1), (0, 1)]) ?? found;
-        }
-        _paperKnown[at] = true;
-        return _paper[at] = found;
-    }
-
-    private uint? Look(ReadOnlySpan<byte> pixels, ReadOnlySpan<uint> palette, int cx, int cy, (int Dx, int Dy)[] directions)
-    {
-        for (var reach = 1; reach < 16; reach++)
-        {
-            foreach (var (dx, dy) in directions)
-            {
-                int x = cx + dx * reach, y = cy + dy * reach;
-                if (IsFree(x, y))
-                {
-                    var nearest = Colour(pixels, palette, y * Width + x);
-                    return reach % 2 == 1 && IsFree(x + dx, y + dy) && Colour(pixels, palette, (y + dy) * Width + x + dx) is var phase && Near(phase, nearest)
-                        ? phase
-                        : nearest;
-                }
-            }
-        }
-        return null;
-    }
-
-    private bool IsFree(int x, int y) => (uint)x < Width && (uint)y < Height && !_ink[y * Width + x];
-
-    /// <summary>Two colours of one dither: no channel more than 0x30 apart.</summary>
-    private static bool Near(uint a, uint b) =>
-        Math.Abs((int)(a >> 16 & 0xFF) - (int)(b >> 16 & 0xFF)) <= 0x30 && Math.Abs((int)(a >> 8 & 0xFF) - (int)(b >> 8 & 0xFF)) <= 0x30
-        && Math.Abs((int)(a & 0xFF) - (int)(b & 0xFF)) <= 0x30;
-
-    private static uint Blend(uint ink, uint paper, int cover)
-    {
-        uint Channel(int shift) => (uint)(((ink >> shift & 0xFF) * cover + (paper >> shift & 0xFF) * (255 - cover) + 127) / 255) << shift;
-        return 0xFF000000u | Channel(16) | Channel(8) | Channel(0);
     }
 }
