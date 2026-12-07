@@ -212,9 +212,9 @@ public sealed class McgaGraphicsDriverTests
     }
 
     /// <summary>
-    /// copy_rect looks the source's first row up in the driver's table of rows without a check; the two words in front of
-    /// the table (MGRAPHIC 165Ch, 165Eh) are 0, so a copy from row -2 or -1 starts at the top of the page and goes on a
-    /// row at a time. Met by the raid's tile 63, whose picture lies at row -2 (TAC/level3-arrest).
+    /// copy_rect looks a row up in the driver's table of rows without a check; the two words in front of the table
+    /// (MGRAPHIC 165Ch, 165Eh) are 0, so a copy whose source row is -2 or -1 starts at the top of the page and goes on
+    /// a row at a time. Met by the raid's tile 63, whose picture lies at row -2 (TAC/level3-arrest).
     /// </summary>
     [Fact]
     public void ACopyFromAboveThePageStartsAtItsTop()
@@ -224,6 +224,21 @@ public sealed class McgaGraphicsDriverTests
         driver.FillRect(Port(), 1, 1, 2, 1, 5);
         driver.CopyRect(Port(), 1, -2, 1, 2, Port(page: 1), 10, 10);
         Assert.Equal([(10, 10, 4), (10, 11, 5)], Drawn(driver.Pages[1]));
+    }
+
+    /// <summary>
+    /// The source and the target address of copy_rect are both built from the same table of rows, so a target row of
+    /// -2 or -1 is tolerated the same way a source row is: the copy lands at the top of the page instead of throwing.
+    /// Met by the campaign's travel animation, whose plane climbs a few rows above the map near a city close enough to
+    /// its top edge (GAME/travel: Washington to Caracas, among others).
+    /// </summary>
+    [Fact]
+    public void ACopyToAboveThePageLandsAtItsTop()
+    {
+        var driver = Driver();
+        driver.FillRect(Port(), 10, 0, 2, 2, 4);
+        driver.CopyRect(Port(), 10, 0, 2, 2, Port(page: 1), 1, -2);
+        Assert.Equal([(1, 0, 4), (2, 0, 4), (1, 1, 4), (2, 1, 4)], Drawn(driver.Pages[1]));
     }
 
     [Fact]

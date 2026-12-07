@@ -148,13 +148,16 @@ public sealed class McgaGraphicsDriver : IGraphicsDriver
     private const int RowBelowTheScreen = 0xa000;
 
     /// <summary>
-    /// The number of the first pixel of the first row copy_rect reads: as <see cref="RowStart"/>, and for the two rows
-    /// above the screen the words in front of the driver's table of rows (MGRAPHIC DS:165c and DS:165e, both 0 in the
-    /// driver's file, never written), so the copy starts at the top of the page. Met by the raid's tile 63, whose
-    /// picture's row the original reads behind its table of tiles: -2 (TAC/level3-arrest).
+    /// The number of the first pixel of a row copy_rect reads or writes: as <see cref="RowStart"/>, and for the two
+    /// rows above the screen the words in front of the driver's table of rows (MGRAPHIC DS:165c and DS:165e, both 0 in
+    /// the driver's file, never written), so the copy starts at the top of the page. The source and the target address
+    /// are both built from that same table, so the two rows above the screen are tolerated on either side: met on the
+    /// source side by the raid's tile 63, whose picture's row the original reads behind its table of tiles: -2
+    /// (TAC/level3-arrest); met on the target side by a plane climbing out of a city close enough to the map's top edge
+    /// (GAME/travel: Washington to Caracas, among others).
     /// </summary>
     // C: the table of rows at MGRAPHIC 1660h is indexed without a check; the copy then steps a row at a time from there
-    private static int SourceRowStart(int row) => row is -1 or -2 ? 0 : RowStart(row);
+    private static int CopyRowStart(int row) => row is -1 or -2 ? 0 : RowStart(row);
 
     // ---- the mode and the palette ----
 
@@ -236,8 +239,8 @@ public sealed class McgaGraphicsDriver : IGraphicsDriver
     {
         var from = Page(source.PageNr);
         var to = Page(target.PageNr);
-        var fromAt = SourceRowStart((short)(source.YBgn + y)) + (short)(source.XBgn + x);
-        var toAt = RowStart((short)(target.YBgn + targetY)) + (short)(target.XBgn + targetX);
+        var fromAt = CopyRowStart((short)(source.YBgn + y)) + (short)(source.XBgn + x);
+        var toAt = CopyRowStart((short)(target.YBgn + targetY)) + (short)(target.XBgn + targetX);
         ushort columns = (ushort)width, rows = (ushort)height;
         if (columns == 0 || rows == 0)
         {
