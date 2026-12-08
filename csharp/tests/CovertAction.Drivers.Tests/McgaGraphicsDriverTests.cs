@@ -241,6 +241,57 @@ public sealed class McgaGraphicsDriverTests
         Assert.Equal([(1, 0, 4), (2, 0, 4), (1, 1, 4), (2, 1, 4)], Drawn(driver.Pages[1]));
     }
 
+    /// <summary>
+    /// A row further back than -2 reads <see cref="McgaGraphicsDriver.Traits"/>, the ten bytes in front of the table
+    /// of rows: row -4 is the word at DS:1658, which in the player's own MGRAPHIC.EXE is 1, not 0, so the copy lands
+    /// one pixel into the top row rather than at its very start.
+    /// </summary>
+    [Fact]
+    public void ARowFourBackOfTheTableReadsTheDriverFilesOwnByteThere()
+    {
+        var colours = new byte[3 * McgaDriverFile.Colours];
+        var driver = new McgaGraphicsDriver(new FontSet(FontFile), colours) { Traits = [0, 0, 1, 0, 0, 0, 0, 0, 0, 0] };
+        driver.FillRect(Port(), 10, 0, 2, 2, 4);
+        driver.CopyRect(Port(), 10, 0, 2, 2, Port(page: 1), 1, -4);
+        Assert.Equal([(2, 0, 4), (3, 0, 4), (2, 1, 4), (3, 1, 4)], Drawn(driver.Pages[1]));
+    }
+
+    /// <summary>
+    /// Further back still (down to -11, the deepest the campaign's travel animation reaches: a plane's highest climb
+    /// out of the map's topmost city) is memory this rewrite has no bytes for, modelled as the top of the page too.
+    /// </summary>
+    [Fact]
+    public void ARowStillFurtherBackIsModelledAsTheTopOfThePageToo()
+    {
+        var driver = Driver();
+        driver.FillRect(Port(), 10, 0, 2, 2, 4);
+        driver.CopyRect(Port(), 10, 0, 2, 2, Port(page: 1), 1, -11);
+        Assert.Equal([(1, 0, 4), (2, 0, 4), (1, 1, 4), (2, 1, 4)], Drawn(driver.Pages[1]));
+    }
+
+    /// <summary>A row past the deepest the game reaches is still an error, as any row outside the screen is.</summary>
+    [Fact]
+    public void ARowPastTheModelledRangeStillThrows() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => Driver().CopyRect(Port(), 10, 0, 2, 2, Port(page: 1), 1, -12));
+
+    /// <summary>
+    /// draw_image_clipped looks a row up in the same table of rows as copy_rect, so it tolerates a row above the
+    /// screen the same way: met by the campaign's travel animation drawing the plane's own sprite while it climbs
+    /// (GAME/travel: Washington to Los Angeles, among others).
+    /// </summary>
+    [Fact]
+    public void ASpriteDrawnAboveThePageLandsAtItsTop()
+    {
+        var driver = Driver();
+        driver.BeginImageCuts();
+        driver.BeginImageBuild(2, 2);
+        driver.AddImageRow([4, 4]);
+        driver.AddImageRow([4, 4]);
+        var image = driver.FinishImageBuild()!;
+        driver.DrawImagePort(Port(page: 1), 1, -2, image);
+        Assert.Equal([(1, 0, 4), (2, 0, 4), (1, 1, 4), (2, 1, 4)], Drawn(driver.Pages[1]));
+    }
+
     [Fact]
     public void APageNobodySetUpIsTheScreen()
     {
