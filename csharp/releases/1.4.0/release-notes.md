@@ -2,12 +2,13 @@
 
 A new round on top of 1.3.2, the faithful rewrite of Sid Meier's Covert Action (1990). It is an unofficial fan project
 that rebuilds the original from its own code, part by part. It reads your own copy of the game; none of the game's
-files come with it. Everything new is a player option, off by default: with the options off, 1.4.0 plays exactly as
-1.0 and the original.
+files come with it. Everything new is a player option, off by default but for the mouse in the menus: with the options
+off, 1.4.0 plays exactly as 1.0 and the original.
 
 ## What's new
 
 - **HD fonts.** The game's text drawn sharp at the window's resolution, in place of the 320x200 letters.
+- **Simpler controls.** The mouse on in the menus from the start, a joystick used when plugged in.
 - **A crash fixed.** The flight to a city near the top of the Central America map.
 - **Everything of 1.3.2 and before.** The cut content, the controls, the Amiga version, Linux and the whole faithful game.
 
@@ -33,6 +34,14 @@ and where the game draws over a letter or moves it in a way the program does not
 shape. The words of a line are set with the font's own spacing from where the game starts the line, and the letters are
 a little smaller than the originals so that the lines, as close as the game sets them, keep a gap between them. Titles
 that are part of a picture (the training screen's, for one) stay as they are.
+
+**Simpler controls** (D-630): the launcher no longer asks "Keyboard and joystick" or "Keyboard only", the set-up
+screen's question of 1990, which read as if it switched the mouse too. A joystick or gamepad plugged in at the start is
+used, as the default answer always did; with none the game plays from the keyboard (Alt-J switches the joystick in the
+game, and `input.controls` set to `keyboard` in the settings file still turns it off). The mouse now has its place on
+the Controls tab, beside the keyboard's rows, as Off, Menus or Menus and car chase, and it is on in the menus by default:
+pointing at a choice highlights it and a click takes it, and the keys work as ever. A settings file that turned it off
+keeps it off.
 
 **A crash fixed** (GitHub issue #3, CA-68; the fix is a contributor's pull request #4, thanks to pmmolinar): picking a
 destination at the airport could close the game, on the Central America map. The flight's plane climbs out of a city
