@@ -8,8 +8,8 @@ files come with this project, and your copy is never changed.
 briefings, the campaign, the building raids, the electronics workbench, the car chase, the cryptography workstation,
 saving and loading, the joystick and all four of the original's sound cards. Version 1.0 is the faithful version and
 stays the reference (its `release/1.0` branch and the tag `v1.0`; what it had to meet is in
-[release 1.0](csharp/docs/RELEASE-1.0.md)). Versions 1.1 to 1.3.1 add [player options](#player-options), all off by default: with them off,
-the game plays as 1.0 and the original. Its limits are in [Known limits](#known-limits).
+[release 1.0](csharp/docs/RELEASE-1.0.md)). Versions 1.1 to 1.4 add [player options](#player-options), all off by default but the mouse in the menus (1.4): with them
+off, the game plays as 1.0 and the original. Its limits are in [Known limits](#known-limits).
 
 <table>
 <tr>
@@ -57,8 +57,8 @@ Screenshots of the rewrite running on the author's copy of the game.
    one, or one beside the program; if it is not found, the launcher opens: choose your game folder with **Change…**,
    then **Play**.
 3. The game starts with the title of the original's set-up screen for two seconds, then goes on. Its questions are
-   not asked: the picture is always the MCGA's, and the sound card (AdLib by default) and the controls (keyboard and
-   joystick by default) are settings of the launcher.
+   not asked: the picture is always the MCGA's, and the sound card (AdLib by default) is a setting of the launcher, and
+   a joystick or gamepad plugged in at the start is used.
 
 `CovertAction Launcher.exe` (or Shift held while the game starts) opens the settings: the game folder, the window
 size, fullscreen, the picture's scaling, the sound card (with a sound test), the controls, the saved games' folder, the MT-32 ROM
@@ -72,14 +72,15 @@ folder and, on its Advanced, Cut content and Controls tabs, the keyboard's repea
   you choose; `%LOCALAPPDATA%\CovertAction\Saves` when the program's folder cannot be written to), never into the
   game's folder. The saves you made with the original load as they are.
 * **Controls** are the original's. In a building raid, walk with the numeric keypad (the game turns Num Lock on, as the
-  original did); the grey arrow keys lunge. A joystick or gamepad works as the original's joystick: with the
-  launcher's controls "Keyboard and joystick" (the default) the game calibrates it at the start (or press Alt-J in the
-  game) with the stick at rest; "Keyboard only" leaves it out. The left stick
+  original did); the grey arrow keys lunge. A joystick or gamepad works as the original's joystick: plugged in at the start, it is used
+  and the game calibrates it with the stick at rest (Alt-J switches it in the game; `input.controls` set to `keyboard`
+  in the settings file leaves it out). The left stick
   (or the directional pad) is the stick, the bottom face button the first button, the right one the second.
 
 ## Player options
 
-Not in the original, each off by default, on the launcher's Advanced, Cut content and Controls tabs ([the settings](csharp/docs/SETTINGS.md)):
+Not in the original, each off by default but the mouse in the menus (on since 1.4), on the launcher's General, Advanced,
+Cut content and Controls tabs ([the settings](csharp/docs/SETTINGS.md)):
 
 * **The mouse** ([D-630 to D-636](csharp/docs/faithfulness/DIVERGENCES.md)): in the menus, lists and on the flight map,
   pointing at a choice highlights it, a left click takes it, a right click is Esc. At the electronics workbench it moves
