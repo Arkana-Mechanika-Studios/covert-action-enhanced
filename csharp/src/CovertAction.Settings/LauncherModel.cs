@@ -26,13 +26,6 @@ internal sealed class LauncherModel
         ("smooth", "Smooth"),
     ];
 
-    /// <summary>The controls, with their labels (the set-up screen's controls question of the original).</summary>
-    public static readonly IReadOnlyList<(string Value, string Label)> ControlChoices =
-    [
-        ("joystick", "Keyboard and joystick"),
-        ("keyboard", "Keyboard only"),
-    ];
-
     /// <summary>The key repeats, with their labels.</summary>
     public static readonly IReadOnlyList<(string Value, string Label)> KeyRepeats =
     [
@@ -230,7 +223,7 @@ internal sealed class LauncherModel
     /// <summary>One of <see cref="SoundCards"/>' values.</summary>
     public string SoundCard { get; set; }
 
-    /// <summary>One of <see cref="ControlChoices"/>' values.</summary>
+    /// <summary>One of <see cref="GameSettings.ControlChoices"/>' values (not a launcher row; set in the settings file or by --controls).</summary>
     public string Controls { get; set; }
 
     /// <summary>The saves folder chosen; null: the default (<see cref="LauncherContext.DefaultSavesFolder"/>).</summary>
@@ -284,7 +277,7 @@ internal sealed class LauncherModel
     public bool MouseChase { get; set; }
 
     /// <summary>The mouse row's choices: no mouse, the mouse in the menus, the mouse in the car chase as well (input.mouse, input.mouseChase).</summary>
-    public static readonly IReadOnlyList<(string Value, string Label)> MouseChoices = [("none", "No"), ("menus", "Menus"), ("chase", "Menus and car chase")];
+    public static readonly IReadOnlyList<(string Value, string Label)> MouseChoices = [("none", "Off"), ("menus", "Menus"), ("chase", "Menus and car chase")];
 
     /// <summary>The mouse row's choice now: the car-chase option counts only with the mouse option on.</summary>
     public string MouseChoice => !Mouse ? "none" : MouseChase ? "chase" : "menus";
@@ -371,8 +364,6 @@ internal sealed class LauncherModel
     public void CycleWindow(int step) => WindowIndex = (WindowIndex + step + Windows.Count) % Windows.Count;
 
     public void CycleSoundCard(int step) => SoundCard = Step(SoundCards, SoundCard, step);
-
-    public void CycleControls(int step) => Controls = Step(ControlChoices, Controls, step);
 
     public void CycleScaling(int step) => Scaling = Step(Scalings, Scaling, step);
 

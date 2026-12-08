@@ -1,7 +1,7 @@
 # Mouse support: how it could be added
 
 Study of 14 November 2026; **phases 0, 1 and 2 implemented on 15 November 2026, phases 3 and 4 (without the car chase) in version 1.1.5, the car chase in version 1.3** (sections 6 and 7): the mouse works in the
-menus, the lists, on the flight map, at the workbench and the workstation and in the building raid as a player option, off by default. Phase 5 is not done. Question: the original's shared library carries int 33h mouse
+menus, the lists, on the flight map, at the workbench and the workstation and in the building raid as a player option, on by default since 1.4 (a user decision of 8 December 2026; off gives the original's keyboard-only menus). Phase 5 is not done. Question: the original's shared library carries int 33h mouse
 routines that no program calls (`LibraryInput.cs` "DORMANT", `docs/cut-content.md` CC-15). Could the rewrite offer
 a mouse, how much of it is the original's own code, and what does it cost?
 
@@ -193,7 +193,7 @@ Risks common to all phases:
 ## 6. What is implemented (phases 0, 1, 2) and what is left
 
 **The option.** `input.mouse` in the settings file, `--mouse` / `--no-mouse` on the command line, the launcher's
-Advanced tab, Player options, **Mouse in the menus** (with a line saying it is not in the original). Off by default.
+Controls tab, **Mouse** (Off, Menus, Menus and car chase; with a line saying it is not in the original). On by default (menus) since 1.4, a user decision of 8 December 2026; the oracle, the session proof and the tests build their own options with it off.
 Off, `Launcher.Game` gives the game's world `NoMouseDriver` (`MouseOptionTests.WithoutTheOptionTheGamesWorldHasNoMouse`)
 and no menu calls the mouse driver at all (`LibraryInput.PointerOn` is asked first), so the oracle, the session proof
 and every key session are unchanged. Divergences D-630 (the option, the driver, the hosts), D-631 (the boxes), D-632

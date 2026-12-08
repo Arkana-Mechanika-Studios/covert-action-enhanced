@@ -105,7 +105,6 @@ internal sealed class LauncherScreen
         HdFonts,
         Sound,
         Test,
-        Controls,
         Music,
         MixTest,
         Effects,
@@ -201,7 +200,7 @@ internal sealed class LauncherScreen
 
     // Tab and the arrows go through General's rows, then Advanced's (its tab opens), then the buttons
     private IEnumerable<Item> Order =>
-        new[] { Item.GameFolder, Item.GameChange, Item.Window, Item.Fullscreen, Item.Scaling, Item.HdFonts, Item.Sound, Item.Test, Item.Controls, Item.Saves, Item.SavesChange,
+        new[] { Item.GameFolder, Item.GameChange, Item.Window, Item.Fullscreen, Item.Scaling, Item.HdFonts, Item.Sound, Item.Test, Item.Saves, Item.SavesChange,
             Item.Roms, Item.RomsChange, Item.AmigaFiles, Item.AmigaChange, Item.AmigaOriginalOnly, Item.AmigaPictures, Item.Music, Item.MixTest, Item.Effects, Item.FixOriginalBugs, Item.FixCampaignBugs, Item.CutCapturedDossier, Item.CutStandaloneChase, Item.CutHardestCircuit, Item.CutFillerTexts, Item.CutChaseGrounds, Item.CutHomeRooms,
             Item.KeyRepeat, Item.ArrowKeysWalk, Item.Mouse, Item.KeyPick, Item.KeyBind, Item.KeyClear, Item.KeysReset, Item.PadPick, Item.PadKey, Item.PadReset, Item.Save, Item.Play }
             .Where(i => i is not (Item.Test or Item.MixTest) || _context.SoundTest is not null);
@@ -260,7 +259,7 @@ internal sealed class LauncherScreen
 
     private static bool IsButton(Item item) => item is Item.GameChange or Item.SavesChange or Item.RomsChange or Item.AmigaChange or Item.Test or Item.MixTest or Item.KeyBind or Item.KeyClear or Item.KeysReset or Item.PadReset or Item.Save or Item.Play;
 
-    private static bool IsSelect(Item item) => item is Item.Window or Item.Fullscreen or Item.Scaling or Item.HdFonts or Item.Sound or Item.Controls or Item.AmigaOriginalOnly or Item.AmigaPictures or Item.KeyRepeat or Item.ArrowKeysWalk or Item.Music or Item.Effects or Item.Mouse or Item.FixOriginalBugs or Item.FixCampaignBugs or Item.CutCapturedDossier or Item.CutStandaloneChase or Item.CutHardestCircuit or Item.CutFillerTexts or Item.CutChaseGrounds or Item.CutHomeRooms or Item.KeyPick or Item.PadPick or Item.PadKey;
+    private static bool IsSelect(Item item) => item is Item.Window or Item.Fullscreen or Item.Scaling or Item.HdFonts or Item.Sound or Item.AmigaOriginalOnly or Item.AmigaPictures or Item.KeyRepeat or Item.ArrowKeysWalk or Item.Music or Item.Effects or Item.Mouse or Item.FixOriginalBugs or Item.FixCampaignBugs or Item.CutCapturedDossier or Item.CutStandaloneChase or Item.CutHardestCircuit or Item.CutFillerTexts or Item.CutChaseGrounds or Item.CutHomeRooms or Item.KeyPick or Item.PadPick or Item.PadKey;
 
     private LauncherChoice? Key(KeyPressed key)
     {
@@ -359,7 +358,6 @@ internal sealed class LauncherScreen
         Item.Scaling => "display.scaling",
         Item.HdFonts => "display.hdFonts",
         Item.Sound => "sound.card",
-        Item.Controls => "input.controls",
         Item.Saves or Item.SavesChange => "savesFolder",
         Item.Roms or Item.RomsChange => "sound.mt32Roms",
         Item.AmigaFiles or Item.AmigaChange => "sound.amigaFiles",
@@ -460,9 +458,6 @@ internal sealed class LauncherScreen
             case Item.Sound:
                 _context.SoundTest?.Stop();
                 _model.CycleSoundCard(step);
-                break;
-            case Item.Controls:
-                _model.CycleControls(step);
                 break;
             case Item.KeyRepeat:
                 _model.CycleKeyRepeat(step);
@@ -987,7 +982,7 @@ internal sealed class LauncherScreen
 
         if (_controls)
         {
-            y = Section("Keyboard and mouse", y);
+            y = Section("Keyboard, mouse and joystick", y);
             y = Select(y, "Key repeat", LauncherModel.Label(LauncherModel.KeyRepeats, _model.KeyRepeat), Item.KeyRepeat);
             y = Select(y, "Arrow keys walk", _model.ArrowKeysWalk ? "Yes" : "No", Item.ArrowKeysWalk);
             y = Select(y, "Mouse", LauncherModel.Label(LauncherModel.MouseChoices, _model.MouseChoice), Item.Mouse);
@@ -1034,11 +1029,12 @@ internal sealed class LauncherScreen
             y = Select(y, "Picture scaling", LauncherModel.Label(LauncherModel.Scalings, _model.Scaling), Item.Scaling);
             y = Select(y, "HD fonts", _model.HdFonts ? "Yes" : "No", Item.HdFonts);
 
-            y = Section("Sound and controls", y);
+            y = Section("Sound", y);
             var test = _context.SoundTest is { } soundTest ? (soundTest.Playing ? "Stop" : "Test sound") : null;
             y = Select(y, "Sound card", LauncherModel.Label(LauncherModel.SoundCards, _model.SoundCard), Item.Sound, test, Item.Test);
             y = Status(y, SoundStatus());
-            y = Select(y, "Controls", LauncherModel.Label(LauncherModel.ControlChoices, _model.Controls), Item.Controls);
+            y = Status(y, (JoystickNote(), Note));
+            y = Status(y, (_model.Controls == "keyboard" ? "Mouse: see the Controls tab." : "Alt-J switches it in the game. Mouse: see the Controls tab.", Note));
 
             y = Section("Saved games", y);
             var saves = _model.SavesFolder ?? _context.DefaultSavesFolder;
@@ -1165,6 +1161,11 @@ internal sealed class LauncherScreen
         }
     }
 
+    /// <summary>The first line of the note under the sound rows: that the joystick is used when plugged in, or why the joystick is not used (input.controls = keyboard, from the file or --controls).</summary>
+    private string JoystickNote() => _model.Controls != "keyboard" ? "Joystick or gamepad: used when plugged in at the start."
+        : _model.IsFixed("input.controls", out var by) ? $"Joystick or gamepad: not used ({by} says keyboard only)."
+        : "Joystick or gamepad: not used (input.controls is keyboard in your settings file).";
+
     private (string Text, uint Colour) SoundStatus()
     {
         if (_context.SoundTest is { Status: { } status } test)
@@ -1274,7 +1275,6 @@ internal sealed class LauncherScreen
             Item.HdFonts => "Not in the original (D-690). Yes: the game's text is drawn again at the window's resolution with TrueType fonts, over the picture, in the same places and colours; the picture itself, the layout and the game are unchanged. The mouse pointer and this launcher are not affected. No (the default): the original's bitmap letters." + fixedNote,
             Item.Sound => "The sound card the game plays on: the answer to the original's set-up question, which the game no longer asks (AdLib by default). The MT-32 is Munt's emulation with your own ROM files (Advanced tab)." + fixedNote,
             Item.Test => "Plays the theme tune for a few seconds on the chosen card, through your game's own sound driver.",
-            Item.Controls => "Keyboard and joystick (the default): a joystick or gamepad works as the PC's joystick, and the game first asks you to hold it at its corners to calibrate it. Keyboard only: no calibration, the joystick is not read. The answer to the original's set-up question, which the game no longer asks." + fixedNote,
             Item.Saves or Item.SavesChange => $"Where your saved games (CV0.SVE to CV3.SVE) and the Hall of Fame are written and read back; a save this folder does not hold is read from your game folder, so the saves you made with the original can be loaded. Default: {_context.DefaultSavesFolder} (Saves beside the program, or in your account when the program's folder cannot be written to)." + fixedNote,
             Item.Roms or Item.RomsChange => "The folder with your Roland MT-32 (or CM-32L) ROM files, for the Roland MT-32 sound card. None come with the program. Without them the AdLib driver plays instead (divergence D-20). Default: MT32_ROMS beside the program, else where they are found (next to the game, DOSBox's folders)." + fixedNote,
             Item.KeyRepeat => "PC keyboard: a held key repeats as on the PC of 1990 (after half a second, 10.9 times a second), so the agent stops when you let go. Windows: your Windows keyboard's delay and rate (faster: keys can pile up in a building)." + fixedNote,
@@ -1285,7 +1285,7 @@ internal sealed class LauncherScreen
             Item.Effects => "The card the sound effects play on: the aeroplane, the cars, shots, doors. The sound card (the default) plays them. Amiga: the Amiga version's effects from your own Amiga files where it has them, the sound card's elsewhere (D-641). A card here plays them while the music plays on the card above (D-620); None plays none." + fixedNote,
             Item.MixTest => "Plays the theme on the music's card and a shot, the Uzi and a door on the effects' card, for a few seconds, through your game's own sound drivers.",
             Item.AmigaPictures => "Not in the original (D-642, D-681 to D-684). Yes: the Amiga version's faces, icons, maps, hotel, city and other pictures, in the Amiga's colours, and eleven of its animations, read from your own Amiga files (the .pix and .pan files; none come with the program); pictures and animations the Amiga made in another layout stay the PC's. No (the default): the PC's pictures, also when the files are missing." + fixedNote,
-            Item.Mouse => "Not in the original. Menus: the mouse works in the menus, the lists, the maps and the building raid: point at a choice to highlight it, left click to take it, right click for Esc; a click also answers \"press a key\". Menus and car chase: also in the car chase, where a click stands for a key: on the map or the street view the arrow of that side of the car, the windscreen shifts up and the bonnet down, a right click the arrest key. The keys work as before. No: no mouse, as the original (the default)." + fixedNote,
+            Item.Mouse => "Not in the original. Menus: the mouse works in the menus, the lists, the maps and the building raid: point at a choice to highlight it, left click to take it, right click for Esc; a click also answers \"press a key\". Menus and car chase: also in the car chase, where a click stands for a key: on the map or the street view the arrow of that side of the car, the windscreen shifts up and the bonnet down, a right click the arrest key. The keys work as before. Off: no mouse, as the original (the keyboard-only menus). On by default." + fixedNote,
             Item.FixOriginalBugs => "Not in the original. Yes: the original's bugs that do not change the story are fixed (a clue's text, a key left in the buffer, the Delete key of the name field, the chief's comment after a capture, the Tandy driver's second pause, and others the release notes list). A game saved this way loads in the original. No (the default): the original as it was played in 1990." + fixedNote,
             Item.FixCampaignBugs => "Not in the original. Yes: also the bugs of the campaign's logic are fixed; this changes the story's events. No (the default): as the original." + fixedNote,
             Item.CutCapturedDossier => "Not in the original (D-660). Yes: when a cast member is captured, the dossier page stamped CAPTURED that the game ships (CAPTRD01.PAN) is shown after the arrest, before the chief's comment, with the photograph of a man or of a woman. No (the default): as the original, which never plays it." + fixedNote,
@@ -1298,10 +1298,10 @@ internal sealed class LauncherScreen
             Item.KeyBind => "Not in the original (D-671). Set... (or Enter) waits for the key to use: it is then taken as the original's key before the game sees it, the scan code and the character of that key. Esc cancels; Shift, Ctrl and Alt cannot be remapped.",
             Item.KeyClear => "Takes away every key mapped to the key of the original shown.",
             Item.KeysReset => "Takes away all the key mappings: every key is the original's again.",
-            Item.PadPick => "Not in the original (D-672). The gamepad's shoulders, triggers, Start, Back and stick clicks. The stick, the directional pad and the four face buttons stay the joystick's, as before (calibrated at the start when Controls is Keyboard and joystick).",
+            Item.PadPick => "Not in the original (D-672). The gamepad's shoulders, triggers, Start, Back and stick clicks. The stick, the directional pad and the four face buttons stay the joystick's, as before (calibrated at the start when a joystick or gamepad is plugged in).",
             Item.PadKey => "The key of the original the button types when pressed (once for each press, no repeat). (nothing): the button does nothing, as the original. Ideas: Start = Esc, Back = F1.",
             Item.PadReset => "Makes every gamepad button send nothing again.",
-            Item.TabGeneral or Item.TabAdvanced or Item.TabCutContent or Item.TabControls => "General: the game, the display, the sound card, the controls and the saves. Advanced: the MT-32 ROMs, the Amiga files, the keyboard and the player options. Cut content: scenes and modes the original's files hold and its programs never reach. Controls: map keys of your keyboard and gamepad buttons to the original's keys. Everything of Advanced, Cut content and Controls is off by default and not in the original. Ctrl+Tab goes to the next tab.",
+            Item.TabGeneral or Item.TabAdvanced or Item.TabCutContent or Item.TabControls => "General: the game, the display, the sound card and the saves. Advanced: the MT-32 ROMs, the Amiga files, the keyboard and the player options. Cut content: scenes and modes the original's files hold and its programs never reach. Controls: the key repeat, the mouse, and map keys of your keyboard and gamepad buttons to the original's keys. Everything of Advanced, Cut content and Controls is off by default and not in the original. Ctrl+Tab goes to the next tab.",
             Item.Save => _context.SettingsPath is { } path ? $"Saves the settings into {path} and closes. Esc and the window's close button save too." : "Closes (no settings file can be written here: the changes are lost).",
             Item.Play => _model.CanPlay ? "Saves the settings and starts the game." : "Choose the folder of your copy of the game first.",
             _ => "",

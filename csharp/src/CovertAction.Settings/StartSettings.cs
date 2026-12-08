@@ -71,7 +71,7 @@ internal sealed record StartSettings
     /// <summary>The Amiga music plays only where the Amiga game had music (sound.amigaOriginalOnly, D-640).</summary>
     public bool AmigaOriginalOnly { get; init; }
 
-    /// <summary>The mouse in the menus, lists and maps (input.mouse; off by default, as the original has none).</summary>
+    /// <summary>The mouse in the menus, lists and maps (input.mouse; on by default, a user decision of 8 December 2026; off gives the original's keyboard-only menus).</summary>
     public bool Mouse { get; init; }
 
     /// <summary>The mouse in the car chase, as well (input.mouseChase; off by default; used only with <see cref="Mouse"/>; D-670).</summary>
@@ -140,19 +140,19 @@ internal sealed record StartSettings
         var scaling = Pick("display.scaling", cli.Scaling, "--scaling", null, null, file.Scaling) ?? "pixelart";
         var card = Pick("sound.card", cli.SoundCard, "--sound", null, null, file.SoundCard) ?? GameSettings.DefaultSoundCard;
         var controls = Pick("input.controls", cli.Controls, "--controls", null, null, file.Controls) ?? GameSettings.DefaultControls;
-        bool Switch(string key, bool? fromCli, string option, bool? fromFile)
+        bool Switch(string key, bool? fromCli, string option, bool? fromFile, bool otherwise = false)
         {
             if (fromCli is { } given)
             {
                 fixedKeys[key] = $"the command line ({option})";
                 return given;
             }
-            return fromFile ?? false;
+            return fromFile ?? otherwise;
         }
         var fullscreen = Switch("display.fullscreen", cli.Fullscreen, "--fullscreen", file.Fullscreen);
         var hdFonts = Switch("display.hdFonts", cli.HdFonts, cli.HdFonts == false ? "--no-hd-fonts" : "--hd-fonts", file.HdFonts);
         var arrowsWalk = Switch("input.arrowKeysWalk", cli.ArrowKeysWalk, "--arrow-keys-walk", file.ArrowKeysWalk);
-        var mouse = Switch("input.mouse", cli.Mouse, cli.Mouse == false ? "--no-mouse" : "--mouse", file.Mouse);
+        var mouse = Switch("input.mouse", cli.Mouse, cli.Mouse == false ? "--no-mouse" : "--mouse", file.Mouse, otherwise: true);
         var mouseChase = Switch("input.mouseChase", cli.MouseChase, cli.MouseChase == false ? "--no-mouse-chase" : "--mouse-chase", file.MouseChase);
 
         // the window: a size on the command line (--window or --scale) replaces both keys of the file

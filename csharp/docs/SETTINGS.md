@@ -5,7 +5,7 @@ launcher (the settings screen) edits. Modelled on the Darklands Restoration Proj
 `src/CovertAction.Settings` (the file, the precedence, the launcher's screen) and `src/CovertAction.Host.Sdl`
 (`Program`, `LauncherHost`, `SdlLauncherWindow`, `SdlSoundTest`). None of it is part of the original. The game starts
 as COVERT.EXE did, with its set-up screen, but shows only the screen's title for two seconds: the answers to its
-questions are settings here (the sound card and the controls; the graphics answer is always MCGA: D-600, D-603).
+questions are settings here (the sound card and the controls, the latter without a launcher row since 1.4; the graphics answer is always MCGA: D-600, D-603).
 
 ## The settings file
 
@@ -60,13 +60,13 @@ launcher but cannot be changed there (its details say what sets it); the launche
 | `sound.amigaFiles` | `amiga/files` next to the program, or next to the game | none | the folder with your Amiga files, for the `amiga` choices of the music and the effects and for `graphics.amiga` (the pictures: the `.pix` files of the three disks, the folder with the disk folders in it, a `disk1` folder with `disk2` and `disk3` beside it, or a folder that holds them all): the music (thememusic.dat, finalmusic.dat and spy6music.dat from the Amiga disk 1; the folder itself, or a `disk1` folder in it) and the sound banks (gamesnd.dat, tacsnd.dat, codesnd.dat and bugsnd.dat from disk 2, chasesnd.dat from disk 3: the folder with the disk folders in it, a `disk2` folder with `disk3` beside it, or a folder that holds all five). Looked for by itself in an `amiga/files` (or `amiga`) folder next to the program, and next to the game folder and the two folders above it. Without the files `amiga` plays the sound card's music or effects, and says so |
 | `sound.amigaOriginalOnly` | false | none | with `sound.music` `amiga`: the Amiga music only where the Amiga game had music (the title, the menus, FINAL); the selection screens' and the vacations' tunes (commands 39 to 43) stay silent. With `sound.effects` `amiga`: the Amiga effects only where the Amiga game had them; the sounds it has no twin for (the raid's gunfire, the car's engines, the options' clicks ...) stay silent instead of playing on the sound card. false: the sound card plays those; the music plays the Amiga's tunes there too (D-640, D-641) |
 | `sound.effects` | `"card"` | none | the card the sound effects play on: `card` (the sound card), or a card as for `sound.music`, or `amiga`: the Amiga version's sound effects from your own Amiga files where it has them and the sound card's elsewhere (D-641, AMIGA-EFFECTS.md). Either key other than `card` turns the mix on; an `mt32` without ROMs plays the AdLib driver (D-20) |
-| `input.controls` | `"joystick"` | `--controls <joystick\|keyboard>` | the set-up screen's controls answer (D-603): `joystick` ("1. Joystick and Keyboard" when a joystick or gamepad is plugged in at the start: the menus part then calibrates it; with none, "keyboard only") or `keyboard` ("2. Keyboard only") |
+| `input.controls` | `"joystick"` | `--controls <joystick\|keyboard>` | the set-up screen's controls answer (D-603): `joystick` ("1. Joystick and Keyboard" when a joystick or gamepad is plugged in at the start: the menus part then calibrates it; with none, "keyboard only") or `keyboard` ("2. Keyboard only"). Not a launcher row: the General tab's note says the joystick is used when plugged in (Alt-J switches it in the game) and, when this is `keyboard`, that it is not used and where that is set |
 | `input.keyRepeat` | `"pc"` | `--key-repeat <pc\|windows>`; `COVERT_KEY_REPEAT=system` | how a held key repeats: as the PC keyboard did (after half a second, 10.9 a second; PERFORMANCE.md) or at Windows' own rate |
 | `input.arrowKeysWalk` | false | `--arrow-keys-walk` | in a building raid only, the grey arrow keys (and Home, End, PgUp, PgDn) walk the agent like the keypad's digits 8/2/4/6 (and the diagonals), and Shift with an arrow lunges, which the grey arrows do in the original. Off: the original's keys (the keypad walks, the grey arrows lunge). A player option, divergence D-610 |
 | `input.mouseChase` | false | `--mouse-chase`, `--no-mouse-chase` | the mouse in the car chase as well (not in the original, D-670; needs `input.mouse`): a click stands for one key, on the map or the street view the arrow of that side of the steered car, the windscreen `=`, the bonnet `-`, the lamp F10, the clock the next speed, another tail car's dot Space, a location's dot E, a right click A. The launcher's **Mouse** row has the three states No, Menus, Menus and car chase |
 | `input.keyMap` | `[]` (none) | none | key remapping, a list of `"your key=the original's key"` texts (not in the original, D-671): the key of your keyboard named on the left arrives at the game as the key of the original named on the right, with its scan code and character. Edited on the launcher's **Controls** tab; see "Key and button names" below. Empty: every key is the original's |
 | `input.padMap` | `[]` (none) | none | gamepad buttons beyond the joystick's, a list of `"button=the original's key"` texts (not in the original, D-672): the button types that key once for each press. Buttons: `LeftShoulder`, `RightShoulder`, `LeftTrigger`, `RightTrigger`, `Start`, `Back`, `LeftStick`, `RightStick`. Empty: the buttons do nothing, as the original. Edited on the **Controls** tab |
-| `input.mouse` | false | `--mouse`, `--no-mouse` | the mouse in the menus, lists and on the flight map (not in the original, D-630; MOUSE-SUPPORT.md): pointing at a choice highlights it, a left click takes it, a right click is Esc, a click answers "press a key"; the keys work as before. The system's pointer shows over the window only while it is on |
+| `input.mouse` | true | `--mouse`, `--no-mouse` | the mouse in the menus, lists and on the flight map (not in the original, D-630; MOUSE-SUPPORT.md): pointing at a choice highlights it, a left click takes it, a right click is Esc, a click answers "press a key"; the keys work as before. On by default (a user decision of 8 December 2026); `false` or `--no-mouse` gives the original's keyboard-only menus. The system's pointer shows over the window only while it is on |
 
 An earlier file's `startup.skipSetup` is ignored without a message: there is nothing left to skip.
 
@@ -150,8 +150,8 @@ project, not affiliated with or endorsed by MicroProse or the game's rights hold
 **Right: the settings**, on three tabs.
 
 * **General**: Game installation (the folder, **Change…**, a line saying it was found or what is missing), Display
-  (window size, fullscreen, picture scaling), Sound and controls (the sound card with **Test sound**, a line about the
-  card or the ROMs; the controls: Keyboard and joystick, or Keyboard only), Saved games (the folder, **Change…**).
+  (window size, fullscreen, picture scaling), Sound (the sound card with **Test sound**, a line about the
+  card or the ROMs, and a note: the joystick or gamepad is used when plugged in at the start, and the mouse is set on the Controls tab; with `input.controls` `keyboard` from the file or `--controls keyboard` the note says the joystick is not used and where that is set), Saved games (the folder, **Change…**).
 * **Advanced**: Roland MT-32 (the ROM folder, **Change…**, found or missing with the D-20 note); Amiga music, effects and
   pictures: **Amiga files** (the folder, **Change…**, a line saying whether the music, sound effect and picture files are
   found) with **Amiga's sounds only** (`sound.amigaOriginalOnly`) and **Amiga graphics** (pictures and animations; Yes or No, D-642,
@@ -160,8 +160,8 @@ project, not affiliated with or endorsed by MicroProse or the game's rights hold
   bugs: **Story-safe bugs** and **Campaign-logic bugs** (`fixes.originalBugs`, `fixes.campaignBugs`, D-650).
 * **Cut content**: the original's cut content as options (`cutContent.*`, D-660 onward; docs/cut-content.md), each
   Yes or No and No by default: **Captured dossier** (D-660), **Free car chase** (D-661), **Hardest circuit board** (D-662), **All filler sentences** (D-663), **All 20 chase grounds** (D-664).
-* **Controls**: Keyboard and mouse: **Key repeat** (`input.keyRepeat`), **Arrow keys walk** (D-610) and **Mouse** (No,
-  Menus, Menus and car chase: `input.mouse` and `input.mouseChase`, with a line saying it is not in the original, D-630,
+* **Controls**: Keyboard, mouse and joystick: **Key repeat** (`input.keyRepeat`), **Arrow keys walk** (D-610) and **Mouse** (Off,
+  Menus (the default), Menus and car chase: `input.mouse` and `input.mouseChase`, with a line saying it is not in the original, D-630,
   D-670); then key remapping and the gamepad's extra buttons (`input.keyMap`, `input.padMap`; D-671, D-672), both empty
   by default. **Original key** (‹ › goes through the keys of the original) shows the keys that send it in **Sent by**;
   **Set…** (or Enter) waits for a key: press the key of your keyboard that should send it (Esc cancels; Shift, Ctrl and Alt are refused).

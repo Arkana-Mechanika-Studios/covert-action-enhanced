@@ -92,15 +92,17 @@ public sealed class MouseMappingTests
     }
 }
 
-/// <summary>The mouse option in the settings (input.mouse, D-630): off by default, the file and the command line turn it on or off.</summary>
+/// <summary>The mouse option in the settings (input.mouse, D-630): on by default (a user decision of 8 December 2026), the file and the command line turn it on or off.</summary>
 public sealed class MouseSettingTests
 {
     [Fact]
-    public void TheMouseIsOffByDefaultAndTheFileAndTheCommandLineSetIt()
+    public void TheMouseIsOnByDefaultAndTheFileAndTheCommandLineSetIt()
     {
         var template = SettingsFile.Parse(SettingsFile.Template);
         Assert.Empty(template.Problems);
-        Assert.False(StartSettings.Resolve(CommandLine.Parse([]), _ => null, template.Settings).Mouse);
+        Assert.True(StartSettings.Resolve(CommandLine.Parse([]), _ => null, template.Settings).Mouse);
+        Assert.True(StartSettings.Resolve(CommandLine.Parse([]), _ => null, new GameSettings()).Mouse);
+        Assert.False(StartSettings.Resolve(CommandLine.Parse([]), _ => null, SettingsFile.Parse("""{ "input": { "mouse": false } }""").Settings).Mouse);
 
         var on = SettingsFile.Parse("""{ "input": { "mouse": true } }""");
         Assert.Empty(on.Problems);
@@ -109,7 +111,7 @@ public sealed class MouseSettingTests
         var off = StartSettings.Resolve(CommandLine.Parse(["--no-mouse"]), _ => null, on.Settings);
         Assert.False(off.Mouse);
         Assert.Equal("the command line (--no-mouse)", off.FixedKeys["input.mouse"]);
-        var cli = StartSettings.Resolve(CommandLine.Parse(["--mouse"]), _ => null, template.Settings);
+        var cli = StartSettings.Resolve(CommandLine.Parse(["--mouse"]), _ => null, new GameSettings { Mouse = false });
         Assert.True(cli.Mouse);
         Assert.Equal("the command line (--mouse)", cli.FixedKeys["input.mouse"]);
 

@@ -112,32 +112,57 @@ public sealed class LauncherTests
         Click(screen, canvas, Item.Scaling, Part.Previous);
         Click(screen, canvas, Item.Sound, Part.Next);
         Assert.Equal("mt32", model.SoundCard);
-        Click(screen, canvas, Item.Controls);
-        Assert.Equal("keyboard", model.Controls);
         Assert.Equal(LauncherChoice.Play, Click(screen, canvas, Item.Play));
 
         var changes = model.Changes(playing: true);
-        Assert.Equal(["display.fullscreen", "display.resolution", "display.scale", "display.scaling", "gameFolder", "input.controls", "sound.card"], changes.Keys.Order());
+        Assert.Equal(["display.fullscreen", "display.resolution", "display.scale", "display.scaling", "gameFolder", "sound.card"], changes.Keys.Order());
 
         // saved into the template and read back, the run starts as the launcher showed it
         var saved = SettingsFile.Parse(SettingsFileEdits.Set(SettingsFile.Template, changes)).Settings;
         var start = StartSettings.Resolve(CommandLine.Parse([]), _ => null, saved);
-        Assert.Equal(("C:/Game", 1280, 960, true, "smooth", "mt32", "keyboard"), (start.GameFolder, start.Width, start.Height, start.Fullscreen, start.Scaling, start.SoundCard, start.Controls));
+        Assert.Equal(("C:/Game", 1280, 960, true, "smooth", "mt32", "joystick"), (start.GameFolder, start.Width, start.Height, start.Fullscreen, start.Scaling, start.SoundCard, start.Controls));
         Assert.Equal(model.Settings().SoundCard, saved.SoundCard);
     }
 
-    /// <summary>The controls row (the set-up's controls question of the original): keyboard and joystick by default, ‹ › go between the two answers.</summary>
+    /// <summary>The General tab has no controls row any more: a note under the sound rows says the joystick is used when plugged in and where the mouse is set.</summary>
     [Fact]
-    public void TheControlsRowGoesBetweenTheJoystickAndTheKeyboardOnly()
+    public void TheGeneralTabHasNoControlsRowButANote()
     {
         var (screen, model, canvas) = Open(Context());
-        Assert.True(screen.Shown(Item.Controls));
-        Assert.Equal(("adlib", "joystick"), (model.SoundCard, model.Controls));
-        Click(screen, canvas, Item.Controls, Part.Next);
-        Assert.Equal("keyboard", model.Controls);
-        Click(screen, canvas, Item.Controls, Part.Previous);
         Assert.Equal("joystick", model.Controls);
+        var texts = screen.Blocks.Select(b => b.What).ToList();
+        Assert.Contains(texts, w => w.Contains("Joystick or gamepad: used when plugged in at the start", StringComparison.Ordinal));
+        Assert.Contains(texts, w => w.Contains("Mouse: see the Controls tab.", StringComparison.Ordinal));
+        Assert.DoesNotContain(texts, w => w.Contains("not used (", StringComparison.Ordinal));
+        Assert.DoesNotContain(texts, w => w.Contains("Keyboard and joystick", StringComparison.Ordinal));
         Assert.Empty(model.Changes(playing: false));
+    }
+
+    [Fact]
+    public void KeyboardOnlyFromTheFileOrTheCommandLineIsHonouredAndShownInTheNote()
+    {
+        var (fromFile, model, _) = Open(Context(settings: new GameSettings { Controls = "keyboard" }));
+        Assert.Equal("keyboard", model.Controls);
+        Assert.Contains(fromFile.Blocks, b => b.What.Contains("Joystick or gamepad: not used (input.controls is keyboard in your settings file)", StringComparison.Ordinal));
+        Assert.Empty(model.Changes(playing: false));
+        var (fromCli, cliModel, _) = Open(Context(args: ["--controls", "keyboard"]));
+        Assert.Equal("keyboard", cliModel.Controls);
+        Assert.Contains(fromCli.Blocks, b => b.What.Contains("Joystick or gamepad: not used (the command line (--controls) says keyboard only)", StringComparison.Ordinal));
+        Assert.Equal("keyboard", StartSettings.Resolve(CommandLine.Parse(["--controls", "keyboard"]), _ => null, new GameSettings()).Controls);
+    }
+
+    [Fact]
+    public void TheKeyboardWalksTheGeneralTabWithoutAControlsRow()
+    {
+        var (screen, _, _) = Open(Context(settings: new GameSettings { GameFolder = Game }));
+        var seen = new List<Item>();
+        for (var i = 0; i < 12 && !seen.Contains(Item.Saves); i++)
+        {
+            screen.Handle(new KeyPressed(LauncherKey.Tab));
+            seen.Add(screen.Focus);
+        }
+        Assert.Contains(Item.Sound, seen);
+        Assert.Equal(seen.IndexOf(Item.Sound) + 1, seen.IndexOf(Item.Saves));
     }
 
     [Fact]

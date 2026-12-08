@@ -462,9 +462,9 @@ internal static class SettingsFile
           },
 
           "input": {
-            // The controls (the set-up screen's controls question of the original): "joystick" (keyboard and joystick:
-            // the game has the joystick or gamepad calibrated first) or "keyboard" (keyboard only).
-            // Command line: --controls <joystick|keyboard>.
+            // The controls (the set-up screen's controls question of the original): "joystick" (the default: a joystick
+            // or gamepad plugged in at the start is used, calibrated first; with none, keyboard only) or "keyboard"
+            // (keyboard only, the joystick is never read). Not in the launcher. Command line: --controls <joystick|keyboard>.
             "controls": "joystick",
             // How a held key repeats: "pc" (as the PC keyboard: after half a second, 10.9 times a second) or "windows"
             // (Windows' own delay and rate). Command line: --key-repeat <pc|windows>; environment: COVERT_KEY_REPEAT=system.
@@ -482,9 +482,10 @@ internal static class SettingsFile
             // ["Start=Esc"]. Buttons: LeftShoulder, RightShoulder, LeftTrigger, RightTrigger, Start, Back, LeftStick, RightStick.
             "padMap": [],
 
-            // true: the mouse in the menus, lists and maps (not in the original): pointing moves the highlight, a left
-            // click takes the choice, a right click is Esc. Command line: --mouse, --no-mouse.
-            "mouse": false,
+            // true (the default): the mouse in the menus, lists and maps (not in the original): pointing moves the
+            // highlight, a left click takes the choice, a right click is Esc. false: the original's keyboard-only
+            // menus. Command line: --mouse, --no-mouse.
+            "mouse": true,
 
             // true: the mouse in the car chase as well (needs "mouse": true; not in the original): a click on the map or
             // the street view turns the car as the arrow key would, the windscreen and bonnet shift gears, a right click

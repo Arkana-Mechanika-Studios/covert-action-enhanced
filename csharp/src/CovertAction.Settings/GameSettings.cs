@@ -96,7 +96,7 @@ internal sealed class GameSettings
     /// <summary>One of <see cref="EffectsChoices"/>: the card the sound effects play on, or "amiga".</summary>
     public string? EffectsCard { get; set; }
 
-    /// <summary>The mouse in the menus, lists and maps (input.mouse; not in the original, off by default).</summary>
+    /// <summary>The mouse in the menus, lists and maps (input.mouse; not in the original, on by default).</summary>
     public bool? Mouse { get; set; }
 
     /// <summary>The mouse in the car chase, as well (input.mouseChase; needs input.mouse; not in the original, off by default; D-670).</summary>

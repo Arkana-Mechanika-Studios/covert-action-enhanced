@@ -15,7 +15,7 @@ public sealed class MouseChaseSettingTests
         Assert.Empty(file.Problems);
         var fromFile = StartSettings.Resolve(CommandLine.Parse([]), _ => null, file.Settings);
         Assert.True(fromFile.MouseChase);
-        Assert.False(fromFile.Mouse);
+        Assert.True(fromFile.Mouse); // the mouse is on by default, whatever the chase says
         Assert.NotEmpty(SettingsFile.Parse("{ \"input\": { \"mouseChase\": \"yes\" } }").Problems);
 
         var cli = StartSettings.Resolve(CommandLine.Parse(["--mouse-chase"]), _ => null, new GameSettings());
