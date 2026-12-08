@@ -181,13 +181,27 @@ public sealed class McgaGraphicsDriver : IGraphicsDriver
     private const int RowBelowTheScreen = 0xa000;
 
     /// <summary>
-    /// The number of the first pixel of the first row copy_rect reads: as <see cref="RowStart"/>, and for the two rows
-    /// above the screen the words in front of the driver's table of rows (MGRAPHIC DS:165c and DS:165e, both 0 in the
-    /// driver's file, never written), so the copy starts at the top of the page. Met by the raid's tile 63, whose
-    /// picture's row the original reads behind its table of tiles: -2 (TAC/level3-arrest).
+    /// The number of the first pixel of a row for copy_rect and for drawing a sprite: as <see cref="RowStart"/>, and
+    /// for a row above the screen the word the original finds there instead of a check. The driver's table of rows
+    /// begins at MGRAPHIC 1660h, so row -1 reads DS:165e, row -2 DS:165c, and on back into <see cref="Traits"/>, the
+    /// ten bytes in front of the table (the player's own MGRAPHIC.EXE: all zero there but one, DS:1658, which is 1).
+    /// Both routines reach this high above the screen only with the campaign's travel animation, whose plane draws at
+    /// <c>y - height - 6</c> (copy_rect) or <c>y - height - 4</c> (the plane's own sprite) while climbing out of a
+    /// city close to the map's top edge, at most 8 rows up: -11 at the worst, from Washington's row 3 (GAME/travel:
+    /// Washington to Los Angeles, among others; also met on copy_rect's source side by the raid's tile 63, whose
+    /// picture's row the original reads behind its table of tiles: -2, TAC/level3-arrest). Further still is memory
+    /// this rewrite has no bytes for; modelled the same as its four zero neighbours among the five mapped ones.
     /// </summary>
-    // C: the table of rows at MGRAPHIC 1660h is indexed without a check; the copy then steps a row at a time from there
-    private static int SourceRowStart(int row) => row is -1 or -2 ? 0 : RowStart(row);
+    // C: the table of rows at MGRAPHIC 1660h is indexed without a check; copy_rect and draw_image step from it a row at a time
+    private int TableRowStart(int row)
+    {
+        if (row is >= -5 and < 0)
+        {
+            var at = 10 + 2 * row;
+            return Traits[at] | Traits[at + 1] << 8;
+        }
+        return row is >= -11 and < -5 ? 0 : RowStart(row);
+    }
 
     // ---- the mode and the palette ----
 
@@ -271,8 +285,8 @@ public sealed class McgaGraphicsDriver : IGraphicsDriver
     {
         var from = Page(source.PageNr);
         var to = Page(target.PageNr);
-        var fromAt = SourceRowStart((short)(source.YBgn + y)) + (short)(source.XBgn + x);
-        var toAt = RowStart((short)(target.YBgn + targetY)) + (short)(target.XBgn + targetX);
+        var fromAt = TableRowStart((short)(source.YBgn + y)) + (short)(source.XBgn + x);
+        var toAt = TableRowStart((short)(target.YBgn + targetY)) + (short)(target.XBgn + targetX);
         ushort columns = (ushort)width, rows = (ushort)height;
         if (columns == 0 || rows == 0)
         {
@@ -663,7 +677,7 @@ public sealed class McgaGraphicsDriver : IGraphicsDriver
         {
             return;
         }
-        var rowAt = RowStart((short)(y + port.YBgn + top)) + (short)(x + port.XBgn);
+        var rowAt = TableRowStart((short)(y + port.YBgn + top)) + (short)(x + port.XBgn);
         for (var r = top; r < top + rows; r++, rowAt += Width)
         {
             var row = image.Rows[r];
