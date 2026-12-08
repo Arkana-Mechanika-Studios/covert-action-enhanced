@@ -82,13 +82,19 @@ folder and, on its Advanced, Cut content and Controls tabs, the keyboard's repea
 Not in the original, each off by default but the mouse in the menus (on since 1.4), on the launcher's General, Advanced,
 Cut content and Controls tabs ([the settings](csharp/docs/SETTINGS.md)):
 
-* **The mouse** ([D-630 to D-636](csharp/docs/faithfulness/DIVERGENCES.md)): in the menus, lists and on the flight map,
-  pointing at a choice highlights it, a left click takes it, a right click is Esc. At the electronics workbench it moves
-  the cursor to a chip's slot and a click swaps the chip; at the cryptography workstation a click on a letter of the
-  message selects it (the replacement is typed); in a building raid the agent walks towards the pointer while the left
-  button is held and a right click is the fire button. In the car chase, with its own setting ([D-670](csharp/docs/faithfulness/DIVERGENCES.md)),
-  a click stands for one of the chase's keys: the arrow of that side of the car, the gears, switching cars, entering a
-  place, the arrest; it gives nothing the keys do not.
+* **HD fonts** ([D-690](csharp/docs/faithfulness/DIVERGENCES.md), on the General tab): the game's text drawn again at
+  the window's resolution, Share Tech for the game's two proportional fonts and DejaVu Sans Mono for the code-breaking
+  screen's cipher, in the same places and colours, fades included. The game's own 320x200 picture is unchanged; a letter
+  the game draws over or moves in a way the program does not follow keeps its original shape, and titles that are part
+  of a picture stay as they are.
+* **The mouse** ([D-630 to D-636](csharp/docs/faithfulness/DIVERGENCES.md); on in the menus by default since 1.4, and
+  Off, Menus or Menus and car chase on the Controls tab): in the menus, lists and on the flight map, pointing at a
+  choice highlights it, a left click takes it, a right click is Esc. At the electronics workbench it moves the cursor to
+  a chip's slot and a click swaps the chip; at the cryptography workstation a click on a letter of the message selects
+  it (the replacement is typed); in a building raid the agent walks towards the pointer while the left button is held
+  and a right click is the fire button. In the car chase, with its own setting
+  ([D-670](csharp/docs/faithfulness/DIVERGENCES.md)), a click stands for one of the chase's keys: the arrow of that side
+  of the car, the gears, switching cars, entering a place, the arrest; it gives nothing the keys do not.
 * **Your own keys and the gamepad's other buttons** ([D-671, D-672](csharp/docs/faithfulness/DIVERGENCES.md), on the
   Controls tab): any key of your keyboard can send one of the original's keys, and the gamepad's shoulders, triggers,
   Start, Back and stick clicks can each send one; the original keys keep working.
@@ -177,6 +183,8 @@ data), and [cut content](docs/cut-content.md) found in the original's code and d
 
 * Only the MCGA picture. In this game the EGA, VGA and Tandy choices show the same 16 colours as the MCGA; the CGA's
   four-colour picture is not offered ([D-600](csharp/docs/faithfulness/DIVERGENCES-INTRO.md)).
+* HD fonts redraws the text the game writes with its fonts; text that is part of a picture (some titles and captions)
+  and the launcher's own text keep their look.
 * In the car chase the mouse only stands for keys: there is no steering towards the pointer.
 * The joystick is tried with a real gamepad (16 November 2026: the menus and a raid play as expected), but how a real
   stick's position turns into the game's readings is still a model ([U-12](csharp/docs/faithfulness/UNCERTAIN.md)).
