@@ -229,6 +229,20 @@ How to work on the code: [contributing](csharp/CONTRIBUTING.md).
 
 The game's files, anything extracted from them and generated translations of their code stay out of version control.
 
+## Contributors
+
+Thanks to those who helped beyond this project's own work:
+
+- **pmmolinar** (Michael Molina): the fix for the crash on the flight out of a city near the top of the map
+  ([#4](https://github.com/Arkana-Mechanika-Studios/covert-action-enhanced/pull/4), 1.4.0).
+- **NoxiousPluK**: the reports of the crashes at a building known only by its address and at a coded message after
+  an arrest ([#1](https://github.com/Arkana-Mechanika-Studios/covert-action-enhanced/issues/1),
+  [#2](https://github.com/Arkana-Mechanika-Studios/covert-action-enhanced/issues/2), fixed in 1.3.2).
+- **F4T4LV0iD**: the report of the crash at the airport, narrowed down to the Central America map
+  ([#3](https://github.com/Arkana-Mechanika-Studios/covert-action-enhanced/issues/3), fixed in 1.4.0).
+
+Reports and pull requests are welcome on GitHub; see csharp/CONTRIBUTING.md.
+
 ## Licence
 
 Free software under the GNU General Public License, version 3 ([LICENSE](LICENSE)). Third-party code and tools keep
